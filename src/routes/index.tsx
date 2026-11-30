@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type UIEvent } from "react";
 import { Bell, Download } from "lucide-react";
-import { DepositIcon, WithdrawIcon } from "@/components/cas/MoneyIcons";
+import { RechargeTileIcon, WithdrawTileIcon } from "@/components/cas/MoneyIcons";
 import supportIcon from "@/assets/support.webp";
 import luckyWheelIcon from "@/assets/lucky-wheel.webp";
 import avatarIcon from "@/assets/avatar.webp";
@@ -180,16 +180,16 @@ function Home() {
       <div className="mt-5 grid grid-cols-2 gap-3 px-5">
         <Link
           to="/recharge"
-          className="press flex items-center justify-center gap-2 rounded-2xl bg-primary py-3.5 font-extrabold text-primary-foreground shadow-card"
+          className="press flex items-center justify-center gap-3 rounded-full bg-[#0d2440] py-4 text-lg font-extrabold text-white shadow-card"
         >
-          <DepositIcon className="h-6 w-6" />
+          <RechargeTileIcon className="h-9 w-9 shrink-0" />
           Recharge
         </Link>
         <Link
           to="/withdraw"
-          className="press flex items-center justify-center gap-2 rounded-2xl bg-accent py-3.5 font-extrabold text-accent-foreground shadow-card"
+          className="press flex items-center justify-center gap-3 rounded-full bg-[#f7930b] py-4 text-lg font-extrabold text-white shadow-card"
         >
-          <WithdrawIcon className="h-6 w-6" />
+          <WithdrawTileIcon className="h-9 w-9 shrink-0" />
           Withdraw
         </Link>
       </div>
