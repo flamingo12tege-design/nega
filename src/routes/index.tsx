@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type UIEvent } from "react";
-import { Bell } from "lucide-react";
+import { Bell, Download } from "lucide-react";
 import { DepositIcon, WithdrawIcon } from "@/components/cas/MoneyIcons";
 import supportIcon from "@/assets/support.webp";
 import luckyWheelIcon from "@/assets/lucky-wheel.webp";
@@ -10,6 +10,7 @@ import downloadIcon from "@/assets/download.webp";
 import newsIcon from "@/assets/news.webp";
 import aboutIcon from "@/assets/about.webp";
 import inviteIcon from "@/assets/invite.webp";
+import casLogo from "@/assets/cas_logo.webp";
 import { heroSlides } from "@/lib/mock-data";
 import { supabase } from "@/lib/supabase";
 import { useStore } from "@/lib/store";
@@ -223,6 +224,30 @@ function Home() {
           <span className="text-center text-xs font-semibold leading-tight">
             App
           </span>
+        </a>
+      </div>
+
+      <div className="mx-5 mt-4 flex items-center gap-4 overflow-hidden rounded-[26px] bg-gradient-to-r from-[#fff3dc] to-[#ffe2c2] p-4 shadow-card">
+        <div className="relative h-24 w-16 shrink-0 -rotate-6 rounded-xl border-4 border-[#1f1b3a] bg-white shadow-lg">
+          <img
+            src={casLogo}
+            alt="CAS"
+            className="absolute inset-x-0 top-7 mx-auto h-7 w-12 object-contain"
+          />
+          <span className="absolute -bottom-3 -right-3 grid h-8 w-8 place-items-center rounded-full bg-[#4338ca] text-white shadow">
+            <Download className="h-4 w-4" />
+          </span>
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="text-lg font-extrabold leading-tight">Get the CAS App</p>
+          <p className="text-xs text-muted-foreground">Invest smarter, anywhere</p>
+        </div>
+        <a
+          href="/base.apk"
+          download
+          className="press flex shrink-0 items-center gap-1.5 rounded-full bg-[#4338ca] px-4 py-3 text-xs font-extrabold text-white shadow"
+        >
+          Download <Download className="h-4 w-4" />
         </a>
       </div>
 
