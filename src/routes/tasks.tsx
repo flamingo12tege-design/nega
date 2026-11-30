@@ -374,10 +374,24 @@ function Page() {
               <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-primary text-accent">
                 <Gift className="h-5 w-5" />
               </span>
-              <div>
+              <div className="min-w-0 flex-1">
                 <p className="font-bold">Free daily task</p>
+                <p className="text-xs text-muted-foreground">
+                  Day {freeTask.day} of {NEW_USER_TASK_DAYS} ·{" "}
+                  {etb(NEW_USER_TASK_AMOUNT)} per day · up to{" "}
+                  {etb(NEW_USER_TASK_AMOUNT * NEW_USER_TASK_DAYS)} total
+                </p>
               </div>
+              <span className="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-[11px] font-bold text-primary">
+                Free
+              </span>
             </div>
+            {freeTask.claimedToday && (
+              <p className="mt-3 flex items-center gap-1.5 rounded-xl bg-muted px-3 py-2 text-xs text-muted-foreground">
+                <Clock3 className="h-3.5 w-3.5" />
+                Next claim unlocks tomorrow.
+              </p>
+            )}
             <div className="mt-4">
               <button
                 disabled={!freeTask.claimable || claimingTask}
