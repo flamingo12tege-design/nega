@@ -16,13 +16,12 @@ import { SearchX, House, LayoutGrid } from "lucide-react";
 import appCss from "../styles.css?url";
 import { AppShell } from "@/components/cas/AppShell";
 import { Logo } from "@/components/cas/Logo";
-import { WelcomeModal } from "@/components/cas/WelcomeModal";
 import { Toaster } from "@/components/ui/sonner";
 import { supabase } from "@/lib/supabase";
 import { verifyAccountProfile } from "@/lib/account-profile";
 import { actions, useStore } from "@/lib/store";
 import { appliances as seedAppliances, defaultNewsImage, defaultPackageImage } from "@/lib/mock-data";
-import { WELCOME_QUEUED_EVENT, clearQueuedWelcome, getQueuedWelcome, type QueuedWelcome } from "@/lib/welcome";
+
 import { markNoticeShown, shouldShowNotice } from "@/lib/notice";
 import { queryKeys } from "@/lib/queries";
 import { walletQueryKey } from "@/lib/use-supabase-wallet";
@@ -171,10 +170,6 @@ function RootComponent() {
   const [sessionReady, setSessionReady] = useState(false);
   const [hasSession, setHasSession] = useState(false);
   const storeLoggedIn = useStore((s) => s.loggedIn);
-  const [welcome, setWelcome] = useState<QueuedWelcome | null>(null);
-  const [showNotice, setShowNotice] = useState(false);
-  // A queued welcome owns this load; the daily notice must not stack on it.
-  const welcomeHandled = useRef(false);
   const publicPath = isPublicPath(path);
   const authed = hasSession || storeLoggedIn;
 
@@ -198,33 +193,6 @@ function RootComponent() {
         `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`,
       );
     }
-  }, [path]);
-
-  // Show the new-member announcement as a popup on the homepage only.
-  // The queue is often written after the post-signup redirect has already
-  // navigated to "/", so listening for the queue event (in addition to path
-  // changes) guarantees the announcement is never skipped on first login.
-  useEffect(() => {
-    const syncWelcome = () => {
-      if (path !== "/") {
-        setWelcome(null);
-        return;
-      }
-      const queued = getQueuedWelcome();
-      if (!queued) {
-        setWelcome(null);
-        return;
-      }
-      setWelcome(queued);
-      welcomeHandled.current = true;
-      // The welcome owns this load — never stack the daily notice on it.
-      setShowNotice(false);
-      clearQueuedWelcome();
-    };
-
-    syncWelcome();
-    window.addEventListener(WELCOME_QUEUED_EVENT, syncWelcome);
-    return () => window.removeEventListener(WELCOME_QUEUED_EVENT, syncWelcome);
   }, [path]);
 
   // Daily announcement on the dashboard: once per day, and never stacked
@@ -344,17 +312,6 @@ function RootComponent() {
         </AppShell>
       )}
       <Toaster position="top-center" />
-      {welcome && (
-        <WelcomeModal
-          credited={welcome.credited}
-          memberId={welcome.memberId}
-          continueLabel="Join the channel"
-          onContinue={() => {
-            clearQueuedWelcome();
-            setWelcome(null);
-          }}
-        />
-      )}
     </QueryClientProvider>
   );
 }
