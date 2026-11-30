@@ -17,7 +17,6 @@ import appCss from "../styles.css?url";
 import { AppShell } from "@/components/cas/AppShell";
 import { Logo } from "@/components/cas/Logo";
 import { WelcomeModal } from "@/components/cas/WelcomeModal";
-import { NoticeModal } from "@/components/cas/NoticeModal";
 import { Toaster } from "@/components/ui/sonner";
 import { supabase } from "@/lib/supabase";
 import { verifyAccountProfile } from "@/lib/account-profile";
@@ -353,14 +352,6 @@ function RootComponent() {
           onContinue={() => {
             clearQueuedWelcome();
             setWelcome(null);
-          }}
-        />
-      )}
-      {showNotice && !welcome && (
-        <NoticeModal
-          onDismiss={() => {
-            markNoticeShown();
-            setShowNotice(false);
           }}
         />
       )}
