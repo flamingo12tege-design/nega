@@ -16,6 +16,7 @@ import { SearchX, House, LayoutGrid } from "lucide-react";
 import appCss from "../styles.css?url";
 import { AppShell } from "@/components/cas/AppShell";
 import { Logo } from "@/components/cas/Logo";
+import { NoticeModal } from "@/components/cas/NoticeModal";
 import { Toaster } from "@/components/ui/sonner";
 import { supabase } from "@/lib/supabase";
 import { verifyAccountProfile } from "@/lib/account-profile";
@@ -170,6 +171,7 @@ function RootComponent() {
   const [sessionReady, setSessionReady] = useState(false);
   const [hasSession, setHasSession] = useState(false);
   const storeLoggedIn = useStore((s) => s.loggedIn);
+  const [showNotice, setShowNotice] = useState(false);
   const publicPath = isPublicPath(path);
   const authed = hasSession || storeLoggedIn;
 
@@ -312,6 +314,14 @@ function RootComponent() {
         </AppShell>
       )}
       <Toaster position="top-center" />
+      {showNotice && (
+        <NoticeModal
+          onDismiss={() => {
+            markNoticeShown();
+            setShowNotice(false);
+          }}
+        />
+      )}
     </QueryClientProvider>
   );
 }
