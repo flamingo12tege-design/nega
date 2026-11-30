@@ -180,16 +180,16 @@ function Home() {
       <div className="mt-5 grid grid-cols-2 gap-3 px-5">
         <Link
           to="/recharge"
-          className="press flex items-center justify-center gap-3 rounded-full bg-[#0d2440] py-4 text-lg font-extrabold text-white shadow-card"
+          className="press flex items-center justify-center gap-2.5 rounded-full bg-[#0d2440] py-2.5 text-lg font-bold text-white shadow-card"
         >
-          <RechargeTileIcon className="h-9 w-9 shrink-0" />
+          <RechargeTileIcon className="h-8 w-8 shrink-0" />
           Recharge
         </Link>
         <Link
           to="/withdraw"
-          className="press flex items-center justify-center gap-3 rounded-full bg-[#f7930b] py-4 text-lg font-extrabold text-white shadow-card"
+          className="press flex items-center justify-center gap-2.5 rounded-full bg-[#f7930b] py-2.5 text-lg font-bold text-[#0d2440] shadow-card"
         >
-          <WithdrawTileIcon className="h-9 w-9 shrink-0" />
+          <WithdrawTileIcon className="h-8 w-8 shrink-0" />
           Withdraw
         </Link>
       </div>
