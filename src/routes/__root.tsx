@@ -197,6 +197,13 @@ function RootComponent() {
     }
   }, [path]);
 
+  // Force active SW to take control immediately so the new bundle loads on refresh
+  useEffect(() => {
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.ready.then((reg) => reg.claim())
+    }
+  }, []);
+
   // Daily announcement on the dashboard: once per day, and never stacked
   // on top of the new-member welcome (that modal owns the load instead).
   useEffect(() => {
