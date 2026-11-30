@@ -10,19 +10,21 @@ import {
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { SearchX, House, LayoutGrid } from "lucide-react";
 
 import appCss from "../styles.css?url";
 import { AppShell } from "@/components/cas/AppShell";
 import { Logo } from "@/components/cas/Logo";
 import { WelcomeModal } from "@/components/cas/WelcomeModal";
+import { NoticeModal } from "@/components/cas/NoticeModal";
 import { Toaster } from "@/components/ui/sonner";
 import { supabase } from "@/lib/supabase";
 import { verifyAccountProfile } from "@/lib/account-profile";
 import { actions, useStore } from "@/lib/store";
 import { appliances as seedAppliances, defaultNewsImage, defaultPackageImage } from "@/lib/mock-data";
 import { WELCOME_QUEUED_EVENT, clearQueuedWelcome, getQueuedWelcome, type QueuedWelcome } from "@/lib/welcome";
+import { markNoticeShown, shouldShowNotice } from "@/lib/notice";
 import { queryKeys } from "@/lib/queries";
 import { walletQueryKey } from "@/lib/use-supabase-wallet";
 
@@ -171,6 +173,9 @@ function RootComponent() {
   const [hasSession, setHasSession] = useState(false);
   const storeLoggedIn = useStore((s) => s.loggedIn);
   const [welcome, setWelcome] = useState<QueuedWelcome | null>(null);
+  const [showNotice, setShowNotice] = useState(false);
+  // A queued welcome owns this load; the daily notice must not stack on it.
+  const welcomeHandled = useRef(false);
   const publicPath = isPublicPath(path);
   const authed = hasSession || storeLoggedIn;
 
@@ -212,6 +217,9 @@ function RootComponent() {
         return;
       }
       setWelcome(queued);
+      welcomeHandled.current = true;
+      // The welcome owns this load — never stack the daily notice on it.
+      setShowNotice(false);
       clearQueuedWelcome();
     };
 
@@ -219,6 +227,18 @@ function RootComponent() {
     window.addEventListener(WELCOME_QUEUED_EVENT, syncWelcome);
     return () => window.removeEventListener(WELCOME_QUEUED_EVENT, syncWelcome);
   }, [path]);
+
+  // Daily announcement on the dashboard: once per day, and never stacked
+  // on top of the new-member welcome (that modal owns the load instead).
+  useEffect(() => {
+    if (path !== "/") {
+      setShowNotice(false);
+      return;
+    }
+    if (!sessionReady || !authed) return;
+    if (welcomeHandled.current) return;
+    if (shouldShowNotice()) setShowNotice(true);
+  }, [sessionReady, authed, path]);
 
   useEffect(() => {
     if ("serviceWorker" in navigator) {
@@ -333,6 +353,14 @@ function RootComponent() {
           onContinue={() => {
             clearQueuedWelcome();
             setWelcome(null);
+          }}
+        />
+      )}
+      {showNotice && !welcome && (
+        <NoticeModal
+          onDismiss={() => {
+            markNoticeShown();
+            setShowNotice(false);
           }}
         />
       )}

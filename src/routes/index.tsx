@@ -24,13 +24,13 @@ export const Route = createFileRoute("/")({
       {
         name: "description",
         content:
-          "Explore quality home appliances, earn rewards and invite friends with CAS.",
+          "CAS helps Ethiopian homes earn daily income with quality appliance packages — 4.6% daily return, ETB 50 welcome bonus and referral rewards. Join us on Telegram.",
       },
       { property: "og:title", content: "CAS — Make Your Home Better" },
       {
         property: "og:description",
         content:
-          "Explore quality home appliances, earn rewards and invite friends with CAS.",
+          "CAS helps Ethiopian homes earn daily income with quality appliance packages — 4.6% daily return, ETB 50 welcome bonus and referral rewards. Join us on Telegram.",
       },
     ],
   }),
