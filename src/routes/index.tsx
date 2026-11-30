@@ -25,13 +25,13 @@ export const Route = createFileRoute("/")({
       {
         name: "description",
         content:
-          "CAS helps Ethiopian homes earn daily income with quality appliance packages — 4.6% daily return, ETB 50 welcome bonus and referral rewards. Join us on Telegram.",
+          "CAS helps Ethiopian homes earn daily income with quality appliance packages — 4.6% daily return and referral rewards. Join us on Telegram.",
       },
       { property: "og:title", content: "CAS — Make Your Home Better" },
       {
         property: "og:description",
         content:
-          "CAS helps Ethiopian homes earn daily income with quality appliance packages — 4.6% daily return, ETB 50 welcome bonus and referral rewards. Join us on Telegram.",
+          "CAS helps Ethiopian homes earn daily income with quality appliance packages — 4.6% daily return and referral rewards. Join us on Telegram.",
       },
     ],
   }),

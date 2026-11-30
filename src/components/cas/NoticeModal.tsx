@@ -59,10 +59,7 @@ export function NoticeModal({ onDismiss }: { onDismiss: () => void }) {
           </p>
 
           <div className="space-y-1.5 text-sm font-bold">
-            <p>
-              Daily Income: {rewardRules.dailyReturnPercent}% · Welcome Bonus: ETB{" "}
-              {rewardRules.registrationBonus}
-            </p>
+            <p>Daily Income: {rewardRules.dailyReturnPercent}%</p>
             <p>Referral Commission: {referralRules.recruitmentBonusPercent}%</p>
             <p className="text-muted-foreground">Team Daily: {commission}</p>
           </div>

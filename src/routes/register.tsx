@@ -139,12 +139,10 @@ function Page() {
       let credited = false;
 
       // handle_new_user() owns the profile row using the auth metadata above.
-      // The welcome bonus can only be claimed once a session exists.
+      // The welcome bonus RPC stays in place but sleeps (returns 0) unless an
+      // admin enables it — see DISABLE_REGISTRATION_BONUS.sql.
       if (signedIn) {
         const { data: bonus, error: bonusError } = await supabase.rpc("claim_registration_bonus");
-        if (bonusError) {
-          toast.error("Welcome bonus is pending", { description: bonusError.message });
-        }
         credited = !bonusError && Number(bonus ?? 0) > 0;
       }
 
@@ -152,7 +150,7 @@ function Page() {
       queueWelcome({ credited, memberId: generatedMemberId, signedIn });
 
       if (!signedIn) {
-        toast.success("Account created", { description: "Log in to claim your welcome bonus." });
+        toast.success("Account created", { description: "Log in to continue." });
         navigate({ to: "/login" });
       }
     }
