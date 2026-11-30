@@ -1,0 +1,95 @@
+import { describe, expect, it } from "vitest";
+import {
+  NEW_USER_TASK_AMOUNT,
+  NEW_USER_TASK_DAYS,
+  NEW_USER_TASK_REFERENCE,
+  newUserTaskState,
+} from "./new-user-task";
+
+const HOUR = 60 * 60 * 1000;
+const NOW = new Date("2026-11-20T09:00:00Z");
+const createdAgo = (hours: number) =>
+  new Date(NOW.getTime() - hours * HOUR).toISOString();
+
+const claim = (date: string | null) => ({ date });
+
+describe("free new user task", () => {
+  it("pays 40 ETB per day for 3 days — 120 ETB total", () => {
+    expect(NEW_USER_TASK_AMOUNT).toBe(40);
+    expect(NEW_USER_TASK_DAYS).toBe(3);
+    expect(NEW_USER_TASK_AMOUNT * NEW_USER_TASK_DAYS).toBe(120);
+  });
+
+  it("uses a fixed ledger reference so claims are countable", () => {
+    expect(NEW_USER_TASK_REFERENCE).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+    );
+  });
+
+  it("offers day 1 to a brand-new account with no claims", () => {
+    const state = newUserTaskState([], createdAgo(1), NOW);
+    expect(state).toEqual({
+      visible: true,
+      day: 1,
+      daysLeft: 3,
+      claimedToday: false,
+      claimable: true,
+    });
+  });
+
+  it("blocks a second claim on the same day", () => {
+    const state = newUserTaskState([claim("2026-11-20")], createdAgo(30), NOW);
+    expect(state.claimedToday).toBe(true);
+    expect(state.claimable).toBe(false);
+    expect(state.day).toBe(2);
+    expect(state.daysLeft).toBe(2);
+  });
+
+  it("allows the next day's claim", () => {
+    const state = newUserTaskState([claim("2026-11-19")], createdAgo(48), NOW);
+    expect(state.claimable).toBe(true);
+    expect(state.day).toBe(2);
+    expect(state.daysLeft).toBe(2);
+  });
+
+  it("stops paying once all 3 days are claimed, even inside the window", () => {
+    const state = newUserTaskState(
+      [claim("2026-11-18"), claim("2026-11-19"), claim("2026-11-20")],
+      createdAgo(60),
+      NOW,
+    );
+    expect(state.visible).toBe(true);
+    expect(state.claimable).toBe(false);
+    expect(state.daysLeft).toBe(0);
+    expect(state.day).toBe(3);
+  });
+
+  it("hides the card once the account passes 3 days old", () => {
+    const state = newUserTaskState([claim("2026-11-19")], createdAgo(73), NOW);
+    expect(state.visible).toBe(false);
+    expect(state.claimable).toBe(false);
+  });
+
+  it("keeps the card visible right up to the 3-day boundary", () => {
+    const justInside = newUserTaskState([], createdAgo(71.9), NOW);
+    const justOutside = newUserTaskState([], createdAgo(72.1), NOW);
+    expect(justInside.visible).toBe(true);
+    expect(justOutside.visible).toBe(false);
+  });
+
+  it("counts claims that are missing a claim_date", () => {
+    const state = newUserTaskState(
+      [claim(null), claim(null), claim(null)],
+      createdAgo(10),
+      NOW,
+    );
+    expect(state.daysLeft).toBe(0);
+    expect(state.claimable).toBe(false);
+  });
+
+  it("stays hidden without a usable created_at", () => {
+    expect(newUserTaskState([], null, NOW).visible).toBe(false);
+    expect(newUserTaskState([], undefined, NOW).visible).toBe(false);
+    expect(newUserTaskState([], "not-a-date", NOW).visible).toBe(false);
+  });
+});

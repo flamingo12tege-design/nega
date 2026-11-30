@@ -18,6 +18,11 @@ import {
   type DailyClaim,
 } from "@/lib/daily-income";
 import { etb, fmtDate } from "@/lib/format";
+import {
+  NEW_USER_TASK_AMOUNT,
+  NEW_USER_TASK_DAYS,
+  newUserTaskState,
+} from "@/lib/new-user-task";
 import { actions, useReferral, useStore } from "@/lib/store";
 import { supabase } from "@/lib/supabase";
 import { PageHeader, Section } from "@/components/cas/AppShell";
@@ -27,7 +32,9 @@ import { walletQueryKey } from "@/lib/use-supabase-wallet";
 import {
   queryKeys,
   useDailyClaims,
+  useNewUserTaskClaims,
   usePurchases,
+  useProfile,
   useSessionUser,
 } from "@/lib/queries";
 
@@ -93,6 +100,15 @@ function Page() {
   const { dailyCommission, commissionClaimedToday, settings, vip } =
     useReferral();
   const claimedToday = claims.filter((c) => c.date === todayKey()).length;
+
+  // Free new user task: visible only while the account is under 3 days old.
+  const profileQuery = useProfile(userId);
+  const newTaskClaims = useNewUserTaskClaims(userId);
+  const freeTask = newUserTaskState(
+    newTaskClaims.data ?? [],
+    profileQuery.data?.created_at ?? null,
+  );
+  const [claimingTask, setClaimingTask] = useState(false);
 
   const purchases = useMemo(
     () =>
@@ -246,6 +262,59 @@ function Page() {
       });
   };
 
+  const claimFreeTask = async () => {
+    if (claimingTask) return;
+    setClaimingTask(true);
+    const { data, error } = await supabase.rpc("claim_new_user_task");
+    setClaimingTask(false);
+
+    if (error) {
+      const message = error.message ?? "";
+      if (/already claimed today/i.test(message)) {
+        toast("Already claimed today", {
+          description: "Your next free claim unlocks tomorrow.",
+        });
+        if (userId)
+          void queryClient.invalidateQueries({
+            queryKey: queryKeys.newUserTaskClaims(userId),
+          });
+      } else if (/expired/i.test(message)) {
+        toast.error("Free task expired", {
+          description: "The free task only covers an account's first 3 days.",
+        });
+      } else if (/all days claimed/i.test(message)) {
+        toast("All 3 days claimed", {
+          description: "You've received the full 120 ETB.",
+        });
+      } else if (/phone number/i.test(message)) {
+        toast.error("Phone number required", {
+          description: "Add a valid phone number to claim the free task.",
+        });
+      } else {
+        toast.error("Could not claim free task", {
+          description: message || "Please try again.",
+        });
+      }
+      return;
+    }
+
+    const amount = Number(data) || 0;
+    if (userId) {
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.newUserTaskClaims(userId),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.profile(userId),
+      });
+    }
+    void queryClient.invalidateQueries({ queryKey: walletQueryKey });
+    setSuccess({
+      title: "Income!",
+      amount: Math.round(amount),
+      label: "Free new user task",
+    });
+  };
+
   const act = (
     id: string,
     status: TaskStatus,
@@ -297,6 +366,47 @@ function Page() {
           </div>
         </div>
       </div>
+
+      {freeTask.visible && (
+        <Section title="Free New User Task">
+          <div className="rounded-2xl bg-card p-4 shadow-card">
+            <div className="flex items-center gap-3">
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-primary text-accent">
+                <Gift className="h-5 w-5" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="font-bold">Free daily task</p>
+                <p className="text-xs text-muted-foreground">
+                  Day {freeTask.day} of {NEW_USER_TASK_DAYS} ·{" "}
+                  {etb(NEW_USER_TASK_AMOUNT)} per day · up to{" "}
+                  {etb(NEW_USER_TASK_AMOUNT * NEW_USER_TASK_DAYS)} total
+                </p>
+              </div>
+              <span className="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-[11px] font-bold text-primary">
+                Free
+              </span>
+            </div>
+            <div className="mt-4 flex items-center justify-between">
+              <span className="text-sm font-extrabold text-primary">
+                {etb(NEW_USER_TASK_AMOUNT * freeTask.daysLeft)} remaining
+              </span>
+              <button
+                disabled={!freeTask.claimable || claimingTask}
+                onClick={() => void claimFreeTask()}
+                className="press rounded-xl bg-accent px-4 py-2.5 text-sm font-bold text-accent-foreground disabled:bg-muted disabled:text-muted-foreground"
+              >
+                {claimingTask
+                  ? "Claiming..."
+                  : freeTask.claimedToday
+                    ? "Claimed today"
+                    : freeTask.claimable
+                      ? "Claim today"
+                      : "Completed"}
+              </button>
+            </div>
+          </div>
+        </Section>
+      )}
 
       <Section
         title="Daily Income"

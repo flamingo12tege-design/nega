@@ -1,0 +1,118 @@
+-- Free new user task
+-- Run this once in the Supabase SQL Editor. Safe to re-run.
+--
+-- Every account in its first 3 days can claim 40 ETB once per day
+-- (40 x 3 = 120 ETB total). Requires a valid Ethiopian phone number —
+-- the same gate as the welcome bonus — so bot signups cannot farm it.
+-- Credits wallet_ledger + profiles.wallet_balance immediately; the app's
+-- Tasks page renders the card while the account is inside the window.
+-- Amounts are editable in public.platform_settings.
+
+-- Supabase SQL Editor may be impersonating "authenticated" so DDL needs the
+-- session owner role.
+reset role;
+
+-- Editable rules (same table used by TEAM_COMMISSION.sql / REGISTRATION_BONUS.sql).
+create table if not exists public.platform_settings (
+  key text primary key,
+  value text not null,
+  updated_at timestamptz not null default now()
+);
+
+insert into public.platform_settings (key, value)
+values
+  ('new_user_task_amount', '40'),
+  ('new_user_task_days', '3')
+-- Seed only: do not reset admin-edited values on re-run.
+on conflict (key) do nothing;
+
+-- Fixed reference_id used by both this SQL and src/lib/new-user-task.ts so
+-- these claims are exactly countable and one-per-day is enforced.
+-- One claim per user per EAT day (backstop against double taps).
+create unique index if not exists wallet_ledger_new_user_task_daily_unique
+  on public.wallet_ledger (user_id, claim_date)
+  where type = 'task_reward'
+    and reference_id = 'f0000000-0000-4000-8000-000000000007';
+
+-- Claim RPC: phone gate + 3-day window + once per day, then credits the wallet.
+create or replace function public.claim_new_user_task()
+returns numeric
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user_id uuid := auth.uid();
+  v_reference uuid := 'f0000000-0000-4000-8000-000000000007';
+  v_amount numeric := coalesce((
+    select nullif(value, '')::numeric
+    from public.platform_settings
+    where key = 'new_user_task_amount'
+  ), 40);
+  v_days int := coalesce((
+    select nullif(value, '')::integer
+    from public.platform_settings
+    where key = 'new_user_task_days'
+  ), 3);
+  v_created timestamptz;
+  v_claims int;
+  v_today date := (now() at time zone 'Africa/Addis_Ababa')::date;
+begin
+  if v_user_id is null then
+    raise exception 'Authentication required';
+  end if;
+
+  -- Same phone gate as claim_registration_bonus (defined in REGISTRATION_BONUS.sql).
+  if not public.has_valid_deposit_phone(v_user_id) then
+    raise exception 'A valid phone number is required before claiming the free task';
+  end if;
+
+  select created_at into v_created
+  from public.profiles
+  where id = v_user_id;
+
+  -- The task only exists for an account's first 3 days.
+  if v_created is null or now() >= v_created + make_interval(days => v_days) then
+    raise exception 'Free task expired';
+  end if;
+
+  select count(*) into v_claims
+  from public.wallet_ledger
+  where user_id = v_user_id
+    and type = 'task_reward'
+    and reference_id = v_reference;
+
+  if v_claims >= v_days then
+    raise exception 'All days claimed';
+  end if;
+
+  if exists (
+    select 1
+    from public.wallet_ledger
+    where user_id = v_user_id
+      and type = 'task_reward'
+      and reference_id = v_reference
+      and claim_date = v_today
+  ) then
+    raise exception 'Already claimed today';
+  end if;
+
+  insert into public.wallet_ledger (
+    user_id, amount, type, status, reference_id, claim_date, description
+  ) values (
+    v_user_id, v_amount, 'task_reward', 'completed', v_reference, v_today,
+    'Free new user task'
+  );
+
+  update public.profiles
+  set wallet_balance = coalesce(wallet_balance, 0) + v_amount
+  where id = v_user_id;
+
+  return v_amount;
+end;
+$$;
+
+revoke all on function public.claim_new_user_task() from public;
+grant execute on function public.claim_new_user_task() to authenticated;
+
+notify pgrst, 'reload schema';

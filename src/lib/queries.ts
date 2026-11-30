@@ -1,12 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
+import { NEW_USER_TASK_REFERENCE } from "./new-user-task";
 
 export const queryKeys = {
   session: ["auth-session"] as const,
   profile: (userId: string) => ["profile", userId] as const,
   purchases: (userId: string) => ["purchases", userId] as const,
   dailyClaims: (userId: string) => ["daily-claims", userId] as const,
+  newUserTaskClaims: (userId: string) =>
+    ["new-user-task-claims", userId] as const,
   teamCommission: ["team-commission"] as const,
   luckyWheelSpins: (userId: string) => ["lucky-wheel-spins", userId] as const,
   luckyWheelJackpot: (userId: string) =>
@@ -127,6 +130,31 @@ export function useDailyClaims(userId: string | null) {
         claim_date: row.claim_date ? String(row.claim_date) : null,
         reference_id: row.reference_id ? String(row.reference_id) : null,
       })) as DailyClaimRow[];
+    },
+    staleTime: 30_000,
+    gcTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/** Rows from the free new user task (see NEW_USER_FREE_TASK.sql). */
+export function useNewUserTaskClaims(userId: string | null) {
+  return useQuery({
+    queryKey: queryKeys.newUserTaskClaims(userId ?? "anon"),
+    enabled: Boolean(userId),
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("wallet_ledger")
+        .select("id,claim_date")
+        .eq("user_id", userId!)
+        .eq("type", "task_reward")
+        .eq("reference_id", NEW_USER_TASK_REFERENCE)
+        .order("created_at", { ascending: false })
+        .limit(10);
+      return (data ?? []).map((row) => ({
+        id: String(row.id),
+        claim_date: row.claim_date ? String(row.claim_date) : null,
+      })) as { id: string; claim_date: string | null }[];
     },
     staleTime: 30_000,
     gcTime: 5 * 60_000,
