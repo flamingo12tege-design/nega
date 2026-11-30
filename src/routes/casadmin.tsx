@@ -594,7 +594,6 @@ function Page({ onSignOut, adminEmail }: { onSignOut: () => Promise<void>; admin
   const approveRecharge = async (id: string) => {
     const { error } = await supabase.rpc("approve_recharge", { p_ledger_id: id });
     if (error) { toast.error("Could not approve deposit", { description: error.message }); return; }
-    await logAdmin("deposit.approved", { type: "wallet_ledger", id });
     toast.success("Deposit approved and balance credited");
     await loadPendingRecharges();
     await loadLedgerHistory();

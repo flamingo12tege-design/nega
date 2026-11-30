@@ -19,6 +19,7 @@ import { Logo } from "@/components/cas/Logo";
 import { WelcomeModal } from "@/components/cas/WelcomeModal";
 import { Toaster } from "@/components/ui/sonner";
 import { supabase } from "@/lib/supabase";
+import { verifyAccountProfile } from "@/lib/account-profile";
 import { actions, useStore } from "@/lib/store";
 import { appliances as seedAppliances, defaultNewsImage, defaultPackageImage } from "@/lib/mock-data";
 import { WELCOME_QUEUED_EVENT, clearQueuedWelcome, getQueuedWelcome, type QueuedWelcome } from "@/lib/welcome";
@@ -227,7 +228,13 @@ function RootComponent() {
     const loadSupabase = async () => {
       try {
         const { data: sessionData } = await supabase.auth.getSession();
-        const signedIn = Boolean(sessionData.session);
+        const userId = sessionData.session?.user.id;
+        let signedIn = Boolean(sessionData.session);
+        // A deleted profile leaves the auth session alive. Sign out that user
+        // on page load as well, not just at the login form.
+        if (signedIn && userId && (await verifyAccountProfile(userId)) === "missing") {
+          signedIn = false;
+        }
         actions.setLoggedIn(signedIn);
         setHasSession(signedIn);
       } catch {

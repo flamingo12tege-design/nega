@@ -177,6 +177,10 @@ with check (
   and amount <= public.maximum_deposit_amount()
   and amount = floor(amount)
   and public.has_valid_deposit_phone(auth.uid())
+  and (
+    nullif(btrim(coalesce(transaction_ref, '')), '') is not null
+    or nullif(btrim(coalesce(proof_url, '')), '') is not null
+  )
 );
 
 -- 4) Backstop for service-role inserts and every approval path. A recharge or

@@ -126,6 +126,18 @@ const submitVerifiedRechargeFn = createServerFn({ method: "POST" }).handler(
       };
     }
 
+    // A deposit request must carry at least one proof of payment. Neither a
+    // missing screenshot nor a missing reference may fall through to manual
+    // review, otherwise callers can create empty pending recharge rows.
+    if (!transactionRef && !proofPath) {
+      return {
+        ok: false,
+        outcome: "error",
+        code: "MISSING_PROOF",
+        message: "Add a screenshot or transaction number",
+      };
+    }
+
     const [{ data: profile }, { data: settingRows }] = await Promise.all([
       supabaseAdmin
         .from("profiles")

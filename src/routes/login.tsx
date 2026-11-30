@@ -5,6 +5,7 @@ import { normalizeEthiopianPhone } from "@/lib/phone";
 import { actions } from "@/lib/store";
 import { AuthLayout, PasswordField, PhoneField } from "@/components/cas/AuthUi";
 import { supabase, phoneToEmail } from "@/lib/supabase";
+import { verifyAccountProfile } from "@/lib/account-profile";
 
 export const Route = createFileRoute("/login")({
   head: () => ({ meta: [{ title: "Log in — CAS" }, { name: "description", content: "Log in to your CAS account with your phone number." }, { property: "og:title", content: "Log in — CAS" }, { property: "og:description", content: "Log in to your CAS account with your phone number." }] }),
@@ -23,13 +24,20 @@ function Page() {
     setErr(next);
     if (next.phone || next.pw) return;
 
-    const { error } = await supabase.auth.signInWithPassword({
+    const { data, error } = await supabase.auth.signInWithPassword({
       email: phoneToEmail(n!),
       password: pw,
     });
 
     if (error) {
       toast.error("Login failed", { description: error.message });
+      return;
+    }
+
+    if (data.user && (await verifyAccountProfile(data.user.id)) === "missing") {
+      toast.error("This account no longer exists", {
+        description: "Contact support if you believe this is a mistake.",
+      });
       return;
     }
 

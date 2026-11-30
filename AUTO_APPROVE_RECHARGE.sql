@@ -134,6 +134,10 @@ with check (
   and amount <= public.maximum_deposit_amount()
   and amount = floor(amount)
   and public.has_valid_deposit_phone(auth.uid())
+  and (
+    nullif(btrim(coalesce(transaction_ref, '')), '') is not null
+    or nullif(btrim(coalesce(proof_url, '')), '') is not null
+  )
 );
 
 -- 3) Backstop for service-role/admin inserts and amount edits.
@@ -383,13 +387,14 @@ declare
   v_amount numeric;
   v_user_id uuid;
   v_ref text;
+  v_proof text;
 begin
   if not public.is_admin() then
     raise exception 'Admin access required';
   end if;
 
-  for v_user_id, v_amount, v_ref in
-    select user_id, amount, transaction_ref
+  for v_user_id, v_amount, v_ref, v_proof in
+    select user_id, amount, transaction_ref, proof_url
     from public.wallet_ledger
     where id = p_ledger_id
       and type = 'recharge'
@@ -407,6 +412,23 @@ begin
 
     if v_amount <> floor(v_amount) then
       raise exception 'Deposit amount must be a whole ETB amount';
+    end if;
+
+    if coalesce(btrim(coalesce(v_proof, '')), '') = '' then
+      raise exception 'A receipt image is required before a deposit can be approved';
+    end if;
+
+    if not (btrim(v_proof) like v_user_id::text || '/%') then
+      raise exception 'The receipt image does not belong to this member';
+    end if;
+
+    if not exists (
+      select 1
+      from storage.objects
+      where bucket_id = 'recharge-proofs'
+        and name = btrim(v_proof)
+    ) then
+      raise exception 'The receipt image was not found in storage';
     end if;
 
     if v_user_id = auth.uid() then
