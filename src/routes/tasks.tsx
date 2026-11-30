@@ -105,7 +105,7 @@ function Page() {
   const profileQuery = useProfile(userId);
   const newTaskClaims = useNewUserTaskClaims(userId);
   const freeTask = newUserTaskState(
-    newTaskClaims.data ?? [],
+    (newTaskClaims.data ?? []).map((row) => ({ date: row.claim_date })),
     profileQuery.data?.created_at ?? null,
   );
   const [claimingTask, setClaimingTask] = useState(false);

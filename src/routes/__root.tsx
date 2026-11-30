@@ -10,7 +10,7 @@ import {
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { SearchX, House, LayoutGrid } from "lucide-react";
 
 import appCss from "../styles.css?url";
@@ -197,22 +197,15 @@ function RootComponent() {
     }
   }, [path]);
 
-  // Force active SW to take control immediately so the new bundle loads on refresh
-  useEffect(() => {
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.ready.then((reg) => reg.claim())
-    }
-  }, []);
 
-  // Daily announcement on the dashboard: once per day, and never stacked
-  // on top of the new-member welcome (that modal owns the load instead).
+
+  // Daily announcement on the dashboard: once per day.
   useEffect(() => {
     if (path !== "/") {
       setShowNotice(false);
       return;
     }
     if (!sessionReady || !authed) return;
-    if (welcomeHandled.current) return;
     if (shouldShowNotice()) setShowNotice(true);
   }, [sessionReady, authed, path]);
 
