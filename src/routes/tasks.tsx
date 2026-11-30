@@ -368,28 +368,17 @@ function Page() {
       </div>
 
       {freeTask.visible && (
-        <Section title="Free New User Task">
+        <Section title="Free Daily Task">
           <div className="rounded-2xl bg-card p-4 shadow-card">
             <div className="flex items-center gap-3">
               <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-primary text-accent">
                 <Gift className="h-5 w-5" />
               </span>
-              <div className="min-w-0 flex-1">
+              <div>
                 <p className="font-bold">Free daily task</p>
-                <p className="text-xs text-muted-foreground">
-                  Day {freeTask.day} of {NEW_USER_TASK_DAYS} ·{" "}
-                  {etb(NEW_USER_TASK_AMOUNT)} per day · up to{" "}
-                  {etb(NEW_USER_TASK_AMOUNT * NEW_USER_TASK_DAYS)} total
-                </p>
               </div>
-              <span className="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-[11px] font-bold text-primary">
-                Free
-              </span>
             </div>
-            <div className="mt-4 flex items-center justify-between">
-              <span className="text-sm font-extrabold text-primary">
-                {etb(NEW_USER_TASK_AMOUNT * freeTask.daysLeft)} remaining
-              </span>
+            <div className="mt-4">
               <button
                 disabled={!freeTask.claimable || claimingTask}
                 onClick={() => void claimFreeTask()}
