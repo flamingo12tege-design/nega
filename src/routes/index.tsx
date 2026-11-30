@@ -1,21 +1,21 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useRef, useState, type UIEvent } from "react";
-import { Bell } from "lucide-react";
-import { DepositIcon, WithdrawIcon } from "@/components/cas/MoneyIcons";
-import supportIcon from "@/assets/support.webp";
-import luckyWheelIcon from "@/assets/lucky-wheel.webp";
+import { useEffect, useState } from "react";
+import { Bell, ChevronRight, Download, ExternalLink, RotateCcw } from "lucide-react";
 import avatarIcon from "@/assets/avatar.webp";
-import giftIcon from "@/assets/gift.webp";
-import downloadIcon from "@/assets/download.webp";
-import newsIcon from "@/assets/news.webp";
-import aboutIcon from "@/assets/about.webp";
-import inviteIcon from "@/assets/invite.webp";
-import { heroSlides } from "@/lib/mock-data";
+import casLogo from "@/assets/cas_logo.webp";
 import { supabase } from "@/lib/supabase";
 import { useStore } from "@/lib/store";
 import { Logo } from "@/components/cas/Logo";
 import { Section } from "@/components/cas/AppShell";
 import { ProductCard } from "@/components/cas/ProductCard";
+import {
+  About3DIcon,
+  Gift3DIcon,
+  Invite3DIcon,
+  News3DIcon,
+  Support3DIcon,
+  Wheel3DIcon,
+} from "@/components/cas/QuickIcons3D";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -37,95 +37,18 @@ export const Route = createFileRoute("/")({
   component: Home,
 });
 
-function Hero() {
-  const [i, setI] = useState(0);
-  const ref = useRef<HTMLDivElement>(null);
-  const autoScrollUntil = useRef(0);
-  useEffect(() => {
-    const t = setInterval(
-      () => setI((v) => (v + 1) % heroSlides.length),
-      10_000,
-    );
-    return () => clearInterval(t);
-  }, []);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    autoScrollUntil.current = Date.now() + 700;
-    el.scrollTo({ left: el.clientWidth * i, behavior: "smooth" });
-  }, [i]);
-  const handleScroll = (e: UIEvent<HTMLDivElement>) => {
-    if (Date.now() < autoScrollUntil.current) return;
-    const el = e.currentTarget;
-    const n = Math.round(el.scrollLeft / el.clientWidth);
-    if (n !== i) setI(n);
-  };
-  return (
-    <div className="relative px-5">
-      <div
-        ref={ref}
-        onPointerDown={() => {
-          autoScrollUntil.current = 0;
-        }}
-        onScroll={handleScroll}
-        className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto rounded-3xl shadow-lift"
-      >
-        {heroSlides.map((s, idx) => (
-          <div
-            key={s.title}
-            className="relative aspect-[2/1] w-full shrink-0 snap-center sm:aspect-[3/1]"
-          >
-            <img
-              src={s.image}
-              alt=""
-              width={1280}
-              height={720}
-              loading={idx === 0 ? "eager" : "lazy"}
-              className="absolute inset-0 h-full w-full object-cover"
-            />
-            <div className="hero-scrim absolute inset-0" />
-            <div className="absolute inset-x-0 bottom-0 p-4 text-primary-foreground sm:p-6">
-              <h2 className="text-base font-extrabold leading-tight sm:text-3xl">
-                {s.title}
-              </h2>
-              <p className="mt-1 hidden max-w-md text-sm opacity-90 sm:block">
-                {s.subtitle}
-              </p>
-              <Link
-                to={s.to}
-                className="press mt-2 inline-block rounded-full bg-accent px-4 py-1.5 text-xs font-bold text-accent-foreground"
-              >
-                {s.cta}
-              </Link>
-            </div>
-          </div>
-        ))}
-      </div>
-      <div className="mt-3 flex justify-center gap-1.5">
-        {heroSlides.map((_, idx) => (
-          <button
-            key={idx}
-            aria-label={`Slide ${idx + 1}`}
-            onClick={() => setI(idx)}
-            className={`h-1.5 rounded-full transition-all ${i === idx ? "w-6 bg-accent" : "w-1.5 bg-border"}`}
-          />
-        ))}
-      </div>
-    </div>
-  );
-}
+const quick = [
+  { to: "/news", label: "News", Icon: News3DIcon },
+  { to: "/gifts", label: "Gifts", Icon: Gift3DIcon },
+  { to: "/lucky-wheel", label: "Lucky Wheel", Icon: Wheel3DIcon },
+  { to: "/about", label: "About", Icon: About3DIcon },
+  { to: "/team", label: "Invite", Icon: Invite3DIcon },
+  { to: "/support", label: "Support", Icon: Support3DIcon },
+] as const;
 
 function Home() {
   const packages = useStore((s) => s.packages);
   const [memberId, setMemberId] = useState("CAS Member");
-  const quick = [
-    { to: "/news", label: "News", image: newsIcon },
-    { to: "/gifts", label: "Gifts", image: giftIcon },
-    { to: "/lucky-wheel", label: "Lucky Wheel", image: luckyWheelIcon },
-    { to: "/about", label: "About", image: aboutIcon },
-    { to: "/team", label: "Invite", image: inviteIcon },
-    { to: "/support", label: "Support", image: supportIcon },
-  ] as const;
 
   useEffect(() => {
     const loadProfile = async () => {
@@ -165,64 +88,74 @@ function Home() {
             aria-label="Profile"
             className="grid h-10 w-10 place-items-center rounded-full bg-card shadow-card"
           >
-            <img
-              src={avatarIcon}
-              alt=""
-              className="h-8 w-8 rounded-full object-cover"
-            />
+            <img src={avatarIcon} alt="" className="h-8 w-8 rounded-full object-cover" />
           </Link>
         </div>
       </header>
 
-      <Hero />
-
-      <div className="mt-5 grid grid-cols-2 gap-3 px-5">
+      <div className="grid grid-cols-2 gap-3 px-5">
         <Link
           to="/recharge"
-          className="press flex items-center justify-center gap-2 rounded-2xl bg-primary py-3.5 font-extrabold text-primary-foreground shadow-card"
+          className="press flex items-center gap-3 rounded-[26px] bg-gradient-to-br from-[#4338ca] to-[#6d28d9] p-5 text-white shadow-lift"
         >
-          <DepositIcon className="h-6 w-6" />
-          Recharge
+          <RotateCcw className="h-8 w-8 shrink-0" strokeWidth={2.25} />
+          <div className="min-w-0 flex-1">
+            <p className="text-lg font-extrabold leading-tight">Recharge</p>
+            <p className="text-xs text-white/70">Top up your wallet</p>
+          </div>
+          <ChevronRight className="h-5 w-5 shrink-0 opacity-80" />
         </Link>
         <Link
           to="/withdraw"
-          className="press flex items-center justify-center gap-2 rounded-2xl bg-accent py-3.5 font-extrabold text-accent-foreground shadow-card"
+          className="press flex items-center gap-3 rounded-[26px] bg-gradient-to-br from-[#fb923c] to-[#ea580c] p-5 text-white shadow-lift"
         >
-          <WithdrawIcon className="h-6 w-6" />
-          Withdraw
+          <ExternalLink className="h-8 w-8 shrink-0" strokeWidth={2.25} />
+          <div className="min-w-0 flex-1">
+            <p className="text-lg font-extrabold leading-tight">Withdraw</p>
+            <p className="text-xs text-white/70">Get your earnings</p>
+          </div>
+          <ChevronRight className="h-5 w-5 shrink-0 opacity-80" />
         </Link>
       </div>
 
-      <div className="mt-6 grid grid-cols-3 gap-x-3 gap-y-4 px-5 sm:grid-cols-6">
-        {quick.map((item) => (
+      <div className="mt-4 grid grid-cols-3 gap-3 px-5">
+        {quick.map(({ to, label, Icon }) => (
           <Link
-            key={item.label}
-            to={item.to}
-            className="press flex flex-col items-center gap-2"
+            key={label}
+            to={to}
+            className="press flex flex-col items-center justify-center gap-2 rounded-[26px] bg-card p-4 shadow-card"
           >
-            <span className="grid h-14 w-14 place-items-center rounded-2xl bg-card text-primary shadow-card">
-              <img src={item.image} alt="" className="h-7 w-7 object-contain" />
+            <span className="grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-white to-[#f1f0ff] shadow-sm">
+              <Icon className="h-10 w-10" />
             </span>
-            <span className="text-center text-xs font-semibold leading-tight">
-              {item.label}
+            <span className="text-center text-sm font-extrabold leading-tight">
+              {label}
             </span>
           </Link>
         ))}
+      </div>
+
+      <div className="mx-5 mt-4 flex items-center gap-4 overflow-hidden rounded-[26px] bg-gradient-to-r from-[#fff3dc] to-[#ffe2c2] p-4 shadow-card">
+        <div className="relative h-24 w-16 shrink-0 -rotate-6 rounded-xl border-4 border-[#1f1b3a] bg-white shadow-lg">
+          <img
+            src={casLogo}
+            alt="CAS"
+            className="absolute inset-x-0 top-7 mx-auto h-7 w-12 object-contain"
+          />
+          <span className="absolute -bottom-3 -right-3 grid h-8 w-8 place-items-center rounded-full bg-[#4338ca] text-white shadow">
+            <Download className="h-4 w-4" />
+          </span>
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="text-lg font-extrabold leading-tight">Get the CAS App</p>
+          <p className="text-xs text-muted-foreground">Invest smarter, anywhere</p>
+        </div>
         <a
           href="/base.apk"
           download
-          className="press flex flex-col items-center gap-2"
+          className="press flex shrink-0 items-center gap-1.5 rounded-full bg-[#4338ca] px-4 py-3 text-xs font-extrabold text-white shadow"
         >
-          <span className="grid h-14 w-14 place-items-center rounded-2xl bg-primary p-2 shadow-card">
-            <img
-              src={downloadIcon}
-              alt=""
-              className="h-full w-full object-contain"
-            />
-          </span>
-          <span className="text-center text-xs font-semibold leading-tight">
-            App
-          </span>
+          Download <Download className="h-4 w-4" />
         </a>
       </div>
 
