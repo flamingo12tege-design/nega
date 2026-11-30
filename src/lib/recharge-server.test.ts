@@ -8,6 +8,9 @@ const mocks = vi.hoisted(() => ({
   getSettings: vi.fn(),
   downloadProof: vi.fn(),
   finalize: vi.fn(),
+  isLinksEnabled: vi.fn(),
+  verifyByImage: vi.fn(),
+  verifyByReference: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-start", () => ({
@@ -26,9 +29,9 @@ vi.mock("@/lib/cbe-verify", () => ({
 }));
 
 vi.mock("@/lib/links-et", () => ({
-  isLinksEtConfigured: () => false,
-  verifyCbeByImage: vi.fn(),
-  verifyCbeByReference: vi.fn(),
+  isLinksEtConfigured: () => mocks.isLinksEnabled(),
+  verifyCbeByImage: (args: unknown) => mocks.verifyByImage(args),
+  verifyCbeByReference: (args: unknown) => mocks.verifyByReference(args),
 }));
 
 vi.mock("@/lib/supabase-admin", () => ({
@@ -89,6 +92,13 @@ describe("submitVerifiedRecharge", () => {
     mocks.insertLog.mockResolvedValue({ data: null, error: null });
     mocks.downloadProof.mockResolvedValue({ data: null, error: null });
     mocks.finalize.mockResolvedValue(1300);
+    mocks.isLinksEnabled.mockReturnValue(false);
+    mocks.verifyByImage.mockResolvedValue({
+      ok: false,
+      approved: false,
+      transient: true,
+      code: "NOT_CALLED",
+    });
   });
 
   it("rejects a recharge with neither a proof image nor a transaction reference before creating a ledger row", async () => {
@@ -136,6 +146,69 @@ describe("submitVerifiedRecharge", () => {
         transaction_ref: null,
         proof_url: "user-1/receipt.webp",
       }),
+    );
+  });
+
+  it("keeps a bank-approved recharge pending for admin review while auto-approval sleeps", async () => {
+    mocks.isLinksEnabled.mockReturnValue(true);
+    mocks.verifyByReference.mockResolvedValue({
+      ok: true,
+      approved: true,
+      transient: false,
+      verifiedRef: "TXN-1",
+      verifiedAmount: 1300,
+    });
+
+    const result = await submitVerifiedRecharge({
+      data: {
+        accessToken: "access-token",
+        amount: 1300,
+        transactionRef: "TXN-1",
+        proofPath: null,
+        method: "CBE",
+      },
+    });
+
+    expect(mocks.verifyByReference.mock.calls.length, `verify calls; result=${JSON.stringify(result)}`).toBe(1);
+    expect(result).toMatchObject({
+      ok: true,
+      outcome: "manual_review",
+      ledgerId: "ledger-1",
+    });
+    expect(mocks.insertLedger).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "pending" }),
+    );
+    expect(mocks.finalize).not.toHaveBeenCalled();
+  });
+
+  it("auto-approves a bank-approved recharge when the setting is enabled", async () => {
+    mocks.getSettings.mockResolvedValue({
+      data: [{ key: "auto_approve_deposits", value: "true" }],
+      error: null,
+    });
+    mocks.isLinksEnabled.mockReturnValue(true);
+    mocks.verifyByReference.mockResolvedValue({
+      ok: true,
+      approved: true,
+      transient: false,
+      verifiedRef: "TXN-2",
+      verifiedAmount: 1300,
+    });
+
+    const result = await submitVerifiedRecharge({
+      data: {
+        accessToken: "access-token",
+        amount: 1300,
+        transactionRef: "TXN-2",
+        proofPath: null,
+        method: "CBE",
+      },
+    });
+
+    expect(result).toMatchObject({ ok: true, outcome: "approved" });
+    expect(mocks.finalize).toHaveBeenCalledWith(
+      "finalize_verified_recharge",
+      expect.objectContaining({ p_ledger_id: "ledger-1" }),
     );
   });
 });

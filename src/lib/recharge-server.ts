@@ -152,6 +152,7 @@ const submitVerifiedRechargeFn = createServerFn({ method: "POST" }).handler(
           "maximum_deposit_amount",
           "deposit_account",
           "deposit_name",
+          "auto_approve_deposits",
         ]),
     ]);
 
@@ -167,6 +168,12 @@ const submitVerifiedRechargeFn = createServerFn({ method: "POST" }).handler(
     for (const row of settingRows ?? []) {
       settings[String(row.key)] = String(row.value ?? "");
     }
+    // Auto-approval sleeps by default: every verified deposit is queued as
+    // pending for admin review. Only an explicit "true" wakes it up.
+    // The finalize_verified_recharge RPC remains in place, untouched.
+    const autoApproveEnabled =
+      String(settings["auto_approve_deposits"] ?? "").trim().toLowerCase() ===
+      "true";
     const minDeposit = numericSetting(settings, "minimum_deposit_amount", 1300);
     const maxDeposit = numericSetting(
       settings,
@@ -341,7 +348,7 @@ const submitVerifiedRechargeFn = createServerFn({ method: "POST" }).handler(
 
     const ledgerId = String(inserted.id);
 
-    if (verification.approved) {
+    if (autoApproveEnabled && verification.approved) {
       const { data: creditedAmount, error: finalizeError } =
         await supabaseAdmin.rpc("finalize_verified_recharge", {
           p_ledger_id: ledgerId,
