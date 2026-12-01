@@ -1086,6 +1086,10 @@ function Page({
       .includes(search.toLowerCase().trim()),
   );
   const selectedUser = members.find((u) => u.id === selectedUserId) ?? null;
+  const otherCredits =
+    selectedUser?.history
+      .filter((h) => h.amount > 0 && h.type !== "Deposit")
+      .reduce((sum, h) => sum + h.amount, 0) ?? 0;
 
   const loadMembers = async () => {
     const { data, error } = await supabase.rpc("get_admin_members");
@@ -1628,7 +1632,7 @@ function Page({
                   </div>
                   <div className={card}>
                     <p className="text-xs text-muted-foreground">
-                      Total deposits
+                      Verified deposits
                     </p>
                     <p className="mt-1 text-xl font-extrabold">
                       {etb(
@@ -1638,13 +1642,17 @@ function Page({
                         ),
                       )}
                     </p>
+                    <p className="mt-1 text-[11px] text-muted-foreground">
+                      CBE recharges only
+                    </p>
                   </div>
                 </div>
 
                 <div className={card}>
                   <p className="font-bold">Adjust balance</p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    Credits are recorded as deposits; debits as adjustments.
+                    Manual wallet corrections only. Verified CBE deposits are
+                    listed separately.
                   </p>
                   <div className="mt-3 flex flex-wrap gap-2">
                     <input
@@ -1729,11 +1737,14 @@ function Page({
                     </div>
                   </div>
                   <div className={card}>
-                    <p className="font-bold">Deposits</p>
+                    <p className="font-bold">Verified deposits</p>
                     <div className="mt-3 divide-y">
                       {selectedUser.deposits.length === 0 ? (
                         <p className="py-3 text-sm text-muted-foreground">
-                          No deposits recorded.
+                          No verified CBE deposits recorded.
+                          {otherCredits > 0
+                            ? ` ETB ${otherCredits.toLocaleString()} in bonuses, rewards and adjustments appears in transaction history.`
+                            : ""}
                         </p>
                       ) : (
                         selectedUser.deposits.map((d) => (
