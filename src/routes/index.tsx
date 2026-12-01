@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type UIEvent } from "react";
-import { Bell, Download } from "lucide-react";
+import { Bell, Download, Send, RotateCw, Gift, Crown } from "lucide-react";
 import {
   RechargeTileIcon,
   WithdrawTileIcon,
@@ -10,7 +10,6 @@ import {
   GiftsIcon,
   InviteIcon,
   LuckyWheelIcon,
-  MemberAvatar,
   NewsIcon,
   SupportIcon,
 } from "@/components/cas/DashboardIcons";
@@ -21,6 +20,7 @@ import { useStore } from "@/lib/store";
 import { Logo } from "@/components/cas/Logo";
 import { Section } from "@/components/cas/AppShell";
 import { ProductCard } from "@/components/cas/ProductCard";
+import { etb } from "@/lib/format";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -151,37 +151,6 @@ function Home() {
 
   return (
     <div>
-      <header className="flex items-center justify-between gap-3 px-5 pb-4 pt-5">
-        <div className="flex min-w-0 items-center gap-3">
-          <Logo className="h-10 shrink-0 lg:hidden" />
-          <div className="min-w-0">
-            <p className="text-[11px] font-semibold text-muted-foreground">
-              Welcome back
-            </p>
-            <p className="truncate text-base font-extrabold leading-tight text-primary">
-              Hello, {memberId}!
-            </p>
-          </div>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <Link
-            to="/notifications"
-            aria-label="Notifications, unread"
-            className="press relative grid h-10 w-10 place-items-center rounded-2xl border border-border bg-card shadow-card"
-          >
-            <Bell className="h-5 w-5 text-primary" />
-            <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[#FF9418] ring-2 ring-card" />
-          </Link>
-          <Link
-            to="/profile"
-            aria-label="Open profile"
-            className="grid h-10 w-10 place-items-center rounded-2xl border border-border bg-card shadow-card"
-          >
-            <MemberAvatar className="h-9 w-9" />
-          </Link>
-        </div>
-      </header>
-
       <Hero />
 
       <div className="mt-5 grid grid-cols-2 gap-3 px-5">
@@ -200,6 +169,47 @@ function Home() {
           Withdraw
         </Link>
       </div>
+
+      {/* Activity ticker */}
+      <section className="mt-6 px-5 overflow-hidden">
+        <div className="relative h-10 bg-primary rounded-xl p-2 overflow-hidden mask-gradient">
+          <div className="absolute inset-0 bg-gradient-to-r from-transparent via-primary/90 to-transparent" />
+          <div className="relative flex items-center gap-6 animate-[marquee_20s_linear_infinite]">
+            <span className="text-xs font-bold text-white">NEW DEPOSIT</span>
+            <span className="text-sm font-extrabold text-accent">
+              +251987****89
+            </span>
+            <span className="text-xs font-bold text-white">WIN SPIN</span>
+            <span className="text-sm font-extrabold text-accent">ETB 50</span>
+            <span className="text-xs font-bold text-white">PACKAGE</span>
+            <span className="text-sm font-extrabold text-accent">
+              Electric Kettle
+            </span>
+            <span className="text-xs font-bold text-white">NEW DEPOSIT</span>
+            <span className="text-sm font-extrabold text-accent">
+              +251911****45
+            </span>
+            <span className="text-xs font-bold text-white">WIN SPIN</span>
+            <span className="text-sm font-extrabold text-accent">ETB 20</span>
+            <span className="text-xs font-bold text-white">PACKAGE</span>
+            <span className="text-sm font-extrabold text-accent">
+              Steam Iron
+            </span>
+            <span className="text-xs font-bold text-white">NEW DEPOSIT</span>
+            <span className="text-sm font-extrabold text-accent">
+              +251945****12
+            </span>
+            <span className="text-xs font-bold text-white">WIN SPIN</span>
+            <span className="text-sm font-extrabold text-accent">ETB 50</span>
+            <span className="text-xs font-bold text-white">PACKAGE</span>
+            <span className="text-sm font-extrabold text-accent">Blender</span>
+            <span className="text-xs font-bold text-white">NEW DEPOSIT</span>
+            <span className="text-sm font-extrabold text-accent">
+              +251970****67
+            </span>
+          </div>
+        </div>
+      </section>
 
       <div className="mt-6 grid grid-cols-3 gap-x-3 gap-y-4 px-5 sm:grid-cols-6">
         {quick.map(({ to, label, Icon }) => (

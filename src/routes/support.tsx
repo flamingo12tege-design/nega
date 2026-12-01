@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo } from "react";
-import { Headset, Users, Megaphone, ExternalLink } from "lucide-react";
+import { Headset, Users, Megaphone, ExternalLink, Send } from "lucide-react";
 import { usePlatformSettings } from "@/lib/queries";
 import { PageHeader } from "@/components/cas/AppShell";
 
@@ -8,9 +8,15 @@ export const Route = createFileRoute("/support")({
   head: () => ({
     meta: [
       { title: "Support — CAS" },
-      { name: "description", content: "Official support and community links for CAS." },
+      {
+        name: "description",
+        content: "Official support and community links for CAS.",
+      },
       { property: "og:title", content: "Support — CAS" },
-      { property: "og:description", content: "Official support and community links for CAS." },
+      {
+        property: "og:description",
+        content: "Official support and community links for CAS.",
+      },
     ],
   }),
   component: Page,
@@ -57,23 +63,27 @@ function Page() {
   const channels = useMemo<SupportChannels>(() => {
     const values = settings.data ?? {};
 
-    const customerService = normalizeServiceHref(pickFirst(
-      values["support_customer_service"],
-      values["support_whatsapp"],
-      values["support_telegram"],
-      values["support_phone"],
-      values["support_email"],
-      "@Mar001324",
-    ) ?? "");
+    const customerService = normalizeServiceHref(
+      pickFirst(
+        values["support_customer_service"],
+        values["support_whatsapp"],
+        values["support_telegram"],
+        values["support_phone"],
+        values["support_email"],
+        "@Mar001324",
+      ) ?? "",
+    );
 
-    const telegramChannel = normalizeTelegramHref(pickFirst(
-      values["support_telegram_channel"],
-      "https://t.me/CAS_Official_Channel03",
-    ) ?? "");
-    let telegramGroup = normalizeTelegramHref(pickFirst(
-      values["support_telegram_group"],
-      values["support_telegram"],
-    ) ?? "");
+    const telegramChannel = normalizeTelegramHref(
+      pickFirst(
+        values["support_telegram_channel"],
+        "https://t.me/CAS_Official_Channel03",
+      ) ?? "",
+    );
+    let telegramGroup = normalizeTelegramHref(
+      pickFirst(values["support_telegram_group"], values["support_telegram"]) ??
+        "",
+    );
     // Avoid showing the same link as both a group and a channel.
     if (telegramGroup === telegramChannel) telegramGroup = "";
 
@@ -94,29 +104,41 @@ function Page() {
     },
     {
       key: "telegram-group",
-      icon: Users,
+      icon: Send,
       label: "Telegram Group",
       description: "Join the community discussion group.",
-      href: channels.telegramGroup ? normalizeTelegramHref(channels.telegramGroup) : undefined,
+      href: channels.telegramGroup
+        ? normalizeTelegramHref(channels.telegramGroup)
+        : undefined,
     },
     {
       key: "telegram-channel",
       icon: Megaphone,
       label: "Telegram Channel",
       description: "Read updates and announcements.",
-      href: channels.telegramChannel ? normalizeTelegramHref(channels.telegramChannel) : undefined,
+      href: channels.telegramChannel
+        ? normalizeTelegramHref(channels.telegramChannel)
+        : undefined,
     },
   ].filter((item) => Boolean(item.href));
 
   return (
     <div>
-      <PageHeader title="Support" subtitle="Official support and community links." back />
+      <PageHeader
+        title="Support"
+        subtitle="Official support and community links."
+        back
+      />
 
       <div className="-mt-4 space-y-4 px-5">
         <section className="relative overflow-hidden rounded-3xl bg-primary p-6 text-primary-foreground shadow-card">
           <div className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-accent/20 blur-3xl" />
-          <p className="relative text-[11px] font-extrabold uppercase tracking-[0.2em] text-accent">Service</p>
-          <h2 className="relative mt-2 text-2xl font-extrabold tracking-tight">WE ARE HERE TO HELP</h2>
+          <p className="relative text-[11px] font-extrabold uppercase tracking-[0.2em] text-accent">
+            Service
+          </p>
+          <h2 className="relative mt-2 text-2xl font-extrabold tracking-tight">
+            WE ARE HERE TO HELP
+          </h2>
           <p className="relative mt-2 max-w-sm text-sm text-primary-foreground/75">
             Official support and community links.
           </p>
@@ -137,7 +159,9 @@ function Page() {
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block font-extrabold">{label}</span>
-                  <span className="block text-sm text-muted-foreground">{description}</span>
+                  <span className="block text-sm text-muted-foreground">
+                    {description}
+                  </span>
                 </span>
                 <ExternalLink className="h-4 w-4 shrink-0 text-muted-foreground" />
               </a>

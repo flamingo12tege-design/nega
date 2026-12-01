@@ -177,14 +177,14 @@ function Page() {
     .join(", ");
 
   return (
-    <div>
+    <div className="min-h-dvh overflow-y-auto overscroll-behavior-contain">
       <PageHeader
         title="Lucky Wheel"
         subtitle="Spin for a surprise reward"
         back
       />
 
-      <div className="-mt-4 space-y-4 px-5">
+      <div className="-mt-4 px-5 pb-10 space-y-5 max-w-full">
         <section className="relative overflow-hidden rounded-3xl bg-primary p-6 text-center text-primary-foreground shadow-card">
           <div className="pointer-events-none absolute -left-10 -top-10 h-36 w-36 rounded-full bg-accent/20 blur-3xl" />
           <span className="relative mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-accent/15 p-1.5">
@@ -203,9 +203,9 @@ function Page() {
           </p>
         </section>
 
-        <section className="flex flex-col items-center rounded-3xl bg-card px-5 pb-7 pt-8 shadow-card">
+        <section className="flex flex-col items-center rounded-3xl bg-card px-4 pb-7 pt-8 shadow-card overflow-hidden max-w-full">
           {/* Wheel assembly */}
-          <div className="relative h-[300px] w-[300px] max-w-full select-none">
+          <div className="relative aspect-square w-full max-w-[300px] select-none">
             {/* Outer metallic rim */}
             <div className="absolute inset-0 rounded-full border-[10px] border-[#e2b33a] bg-gradient-to-br from-[#fff0b8] via-[#d9a326] to-[#8a6410] shadow-[0_14px_30px_rgba(0,0,0,0.35),inset_0_2px_4px_rgba(255,255,255,0.7)]">
               {/* Rim bolts */}
