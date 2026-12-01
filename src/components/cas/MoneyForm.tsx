@@ -3,6 +3,8 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Check, LockKeyhole } from "lucide-react";
 import cbeLogo from "@/assets/cbe-logo.png";
+import depositWallet from "@/assets/deposit-wallet.webp";
+import withdrawWallet from "@/assets/withdraw-wallet.webp";
 import { etb, maskAccount } from "@/lib/format";
 import { rewardRules } from "@/lib/mock-data";
 import { actions, minimumRechargeAmount, useStore } from "@/lib/store";
@@ -170,6 +172,25 @@ export function MoneyForm({
       onSubmit={submit}
       className="-mt-4 mx-5 space-y-4 rounded-3xl bg-card p-5 shadow-card"
     >
+      <div className="flex items-center gap-3">
+        <img
+          src={isWithdraw ? withdrawWallet : depositWallet}
+          alt=""
+          aria-hidden="true"
+          className="h-14 w-14 shrink-0 object-contain"
+        />
+        <div>
+          <p className="text-sm font-extrabold text-primary">
+            {isWithdraw ? "Send to your bank" : "Add to your wallet"}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {isWithdraw
+              ? "Earned income only · 10% fee"
+              : "CBE transfer · instant verification"}
+          </p>
+        </div>
+      </div>
+
       {max !== undefined && kind === "Recharge" && (
         <p className="text-sm text-muted-foreground">
           Withdrawable income:{" "}

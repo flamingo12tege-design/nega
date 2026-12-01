@@ -1,6 +1,8 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { CheckCircle2, Clock3, Home, Wallet } from "lucide-react";
 import { etb } from "@/lib/format";
+import pendingStatus from "@/assets/pending-status.webp";
+import successStatus from "@/assets/success-status.webp";
 import { useEffect, useState } from "react";
 
 export const Route = createFileRoute("/recharge_/success")({
@@ -89,9 +91,11 @@ function Page() {
         <div className="rise mt-8 flex flex-col items-center text-center">
           <div className="relative">
             <span className="absolute inset-0 -z-10 scale-150 rounded-full bg-success/10 blur-2xl" />
-            <span className="grid h-24 w-24 place-items-center rounded-full bg-success text-white shadow-lift ring-8 ring-success/10">
-              <CheckCircle2 className="h-12 w-12" strokeWidth={2.2} />
-            </span>
+            <img
+              src={approved ? successStatus : pendingStatus}
+              alt={approved ? "Deposit approved" : "Deposit pending review"}
+              className="h-28 w-28 object-contain drop-shadow-md"
+            />
           </div>
           <h1 className="mt-5 text-[26px] font-extrabold leading-tight tracking-tight text-primary">
             Recharge submitted

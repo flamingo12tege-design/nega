@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { rewardRules } from "@/lib/mock-data";
+import pendingStatus from "@/assets/pending-status.webp";
 import { etb, fmtDateTime, maskAccount } from "@/lib/format";
 import {
   takeWithdrawalReceipt,
@@ -121,9 +122,11 @@ function Page() {
         <div className="pointer-events-none absolute -bottom-20 -right-10 h-48 w-48 rounded-full bg-white/10 blur-3xl" />
 
         <div className="relative mx-auto max-w-md">
-          <span className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-accent text-accent-foreground shadow-lift">
-            <Check className="h-8 w-8" strokeWidth={3} />
-          </span>
+          <img
+            src={pendingStatus}
+            alt="Withdrawal pending review"
+            className="mx-auto h-24 w-24 object-contain drop-shadow-md"
+          />
           <p className="mt-4 flex items-center justify-center gap-1.5 text-[11px] font-extrabold uppercase tracking-[0.2em] text-accent">
             <Check className="h-3.5 w-3.5" />
             Request received
