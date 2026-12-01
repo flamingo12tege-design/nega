@@ -7,7 +7,6 @@ import {
 } from "@/components/cas/MoneyIcons";
 import {
   AboutIcon,
-  AppIcon,
   GiftsIcon,
   InviteIcon,
   LuckyWheelIcon,
@@ -217,19 +216,6 @@ function Home() {
             </span>
           </Link>
         ))}
-        <a
-          href="/base.apk"
-          download
-          aria-label="Download CAS app"
-          className="press flex flex-col items-center gap-2"
-        >
-          <span className="grid h-14 w-14 place-items-center rounded-[20px] border border-border bg-card shadow-card">
-            <AppIcon className="h-8 w-8" />
-          </span>
-          <span className="text-center text-[11px] font-bold leading-tight text-primary">
-            App
-          </span>
-        </a>
       </div>
 
       <div className="mx-5 mt-5 flex items-center gap-3 overflow-hidden rounded-[24px] border border-[#F0D9B5] bg-[#FFF6E8] p-4 shadow-card">
