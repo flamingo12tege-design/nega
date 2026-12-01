@@ -219,6 +219,7 @@ export type TxType =
   | "Daily income"
   | "Purchase"
   | "Deposit"
+  | "Withdrawal"
   | "Adjustment";
 
 export type TeamMember = {
@@ -275,13 +276,18 @@ export type AdminUser = {
     amount: number;
     date: string;
     method: string;
-    status: "Completed" | "Pending";
+    status: "Completed" | "Pending" | "Rejected";
+    reference?: string | null;
+    approvalSource?: "api" | "admin" | null;
+    description?: string | null;
   }[];
   history: {
     id: string;
     type: TxType;
     amount: number;
     date: string;
-    status: "Completed" | "Pending";
+    status: "Completed" | "Pending" | "Rejected";
+    reference?: string | null;
+    description?: string | null;
   }[];
 };

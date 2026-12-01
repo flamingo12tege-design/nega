@@ -41,7 +41,7 @@ import { dailyCommission } from "@/lib/referral";
 import { etb, fmtDate, fmtDateTime } from "@/lib/format";
 import { defaultNewsImage, rewardRules } from "@/lib/mock-data";
 import { actions, useReferral, useStore } from "@/lib/store";
-import type { AdminUser } from "@/lib/mock-data";
+import type { AdminUser, TxType } from "@/lib/mock-data";
 import { Logo } from "@/components/cas/Logo";
 import { StatusPill } from "@/components/cas/StatusPill";
 import { supabase } from "@/lib/supabase";
@@ -88,6 +88,39 @@ const withdrawalPayout = (gross: number) =>
 /** The request description carries the destination account as a 13-digit CBE number. */
 const withdrawalAccount = (description: string | null) =>
   String(description ?? "").match(/\b\d{13}\b/)?.[0] ?? null;
+
+const ledgerStatus = (status: string | null | undefined) => {
+  const value = String(status ?? "").toLowerCase();
+  if (value === "completed" || value === "approved")
+    return "Completed" as const;
+  if (value === "rejected") return "Rejected" as const;
+  return "Pending" as const;
+};
+
+const purchaseStatus = (status: string | null | undefined) => {
+  const value = String(status ?? "").toLowerCase();
+  if (value === "approved" || value === "completed") return "Approved" as const;
+  if (value === "rejected") return "Rejected" as const;
+  return "Pending" as const;
+};
+
+const ledgerTxType = (
+  type: string | null,
+  description: string | null,
+): TxType => {
+  const value = String(type ?? "").toLowerCase();
+  if (value === "recharge" || value === "deposit") return "Deposit";
+  if (value === "withdrawal") return "Withdrawal";
+  if (value === "purchase") return "Purchase";
+  if (value === "adjustment") return "Adjustment";
+  const label = String(description ?? "").toLowerCase();
+  if (label.includes("registration")) return "Registration bonus";
+  if (label.includes("recruit")) return "Recruitment bonus";
+  if (label.includes("commission")) return "Team commission";
+  if (label.includes("task")) return "Task reward";
+  if (label.includes("income")) return "Daily income";
+  return "Adjustment";
+};
 
 /** Friendly label for a raw audit action such as `deposit.approved`. */
 const auditActionLabel = (action: string) => {
@@ -1087,6 +1120,85 @@ function Page({
     );
   };
 
+  const loadMemberDetails = async (userId: string) => {
+    const [purchaseResult, ledgerResult] = await Promise.all([
+      supabase
+        .from("purchases")
+        .select("id,package_id,status,created_at")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false })
+        .limit(100),
+      supabase
+        .from("wallet_ledger")
+        .select(
+          "id,amount,type,status,description,transaction_ref,reference_id,approval_source,created_at",
+        )
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false })
+        .limit(200),
+    ]);
+
+    if (purchaseResult.error || ledgerResult.error) {
+      toast.error("Failed to load member transactions", {
+        description:
+          purchaseResult.error?.message ?? ledgerResult.error?.message ?? "",
+      });
+      return;
+    }
+
+    const ledgerRows = ledgerResult.data ?? [];
+    const purchases: AdminUser["purchases"] = (purchaseResult.data ?? []).map(
+      (row) => ({
+        id: String(row.id),
+        applianceId: String(row.package_id ?? ""),
+        status: purchaseStatus(row.status),
+        date: String(row.created_at ?? ""),
+      }),
+    );
+    const referenceOf = (row: (typeof ledgerRows)[number]) =>
+      row.transaction_ref
+        ? String(row.transaction_ref)
+        : row.reference_id
+          ? String(row.reference_id)
+          : null;
+
+    const deposits: AdminUser["deposits"] = ledgerRows
+      .filter((row) =>
+        ["recharge", "deposit"].includes(String(row.type ?? "").toLowerCase()),
+      )
+      .map((row) => ({
+        id: String(row.id),
+        amount: Math.abs(Number(row.amount) || 0),
+        date: String(row.created_at ?? ""),
+        method:
+          String(row.description ?? "").match(/via\s+([A-Za-z0-9]+)/i)?.[1] ??
+          "CBE",
+        status: ledgerStatus(row.status),
+        reference: referenceOf(row),
+        approvalSource:
+          row.approval_source === "api" || row.approval_source === "admin"
+            ? row.approval_source
+            : null,
+        description: row.description ? String(row.description) : null,
+      }));
+
+    const history: AdminUser["history"] = ledgerRows.map((row) => ({
+      id: String(row.id),
+      type: ledgerTxType(row.type, row.description),
+      amount: Number(row.amount) || 0,
+      date: String(row.created_at ?? ""),
+      status: ledgerStatus(row.status),
+      reference: referenceOf(row),
+      description: row.description ? String(row.description) : null,
+    }));
+
+    setMembers((current) =>
+      current.map((user) =>
+        user.id === userId ? { ...user, purchases, deposits, history } : user,
+      ),
+    );
+  };
+
   const loadOverviewStats = async () => {
     const [{ data: deposits }, { count }] = await Promise.all([
       supabase
@@ -1627,13 +1739,27 @@ function Page({
                         selectedUser.deposits.map((d) => (
                           <div
                             key={d.id}
-                            className="flex items-center justify-between gap-2 py-2 text-sm"
+                            className="flex items-start justify-between gap-2 py-2 text-sm"
                           >
-                            <span className="min-w-0 truncate">
-                              {d.method} · {fmtDate(d.date)} ·{" "}
-                              <span className="text-xs text-muted-foreground">
-                                {d.status}
+                            <span className="min-w-0">
+                              <span className="block truncate">
+                                {d.method} · {fmtDate(d.date)} ·{" "}
+                                <span className="text-xs text-muted-foreground">
+                                  {d.status}
+                                </span>
                               </span>
+                              {d.reference && (
+                                <span className="block truncate text-xs text-muted-foreground">
+                                  Ref {d.reference}
+                                </span>
+                              )}
+                              {d.approvalSource && (
+                                <span className="block text-[11px] font-bold text-primary">
+                                  {d.approvalSource === "api"
+                                    ? "API approved"
+                                    : "Admin approved"}
+                                </span>
+                              )}
                             </span>
                             <span className="shrink-0 font-bold text-success">
                               +{etb(d.amount)}
@@ -1648,25 +1774,40 @@ function Page({
                 <div className={card}>
                   <p className="font-bold">Transaction history</p>
                   <div className="mt-3 divide-y">
-                    {selectedUser.history.map((h) => (
-                      <div
-                        key={h.id}
-                        className="flex items-center justify-between gap-2 py-2 text-sm"
-                      >
-                        <span className="min-w-0 truncate">
-                          {h.type} · {fmtDate(h.date)}{" "}
-                          <span className="text-xs text-muted-foreground">
-                            · {h.status}
-                          </span>
-                        </span>
-                        <span
-                          className={`shrink-0 font-bold ${h.amount < 0 ? "text-destructive" : "text-success"}`}
+                    {selectedUser.history.length === 0 ? (
+                      <p className="py-3 text-sm text-muted-foreground">
+                        No transactions recorded.
+                      </p>
+                    ) : (
+                      selectedUser.history.map((h) => (
+                        <div
+                          key={h.id}
+                          className="flex items-start justify-between gap-2 py-2 text-sm"
                         >
-                          {h.amount > 0 ? "+" : ""}
-                          {etb(h.amount)}
-                        </span>
-                      </div>
-                    ))}
+                          <span className="min-w-0">
+                            <span className="block truncate">
+                              {h.type} · {fmtDate(h.date)}{" "}
+                              <span className="text-xs text-muted-foreground">
+                                · {h.status}
+                              </span>
+                            </span>
+                            {(h.reference || h.description) && (
+                              <span className="block truncate text-xs text-muted-foreground">
+                                {h.reference
+                                  ? `Ref ${h.reference}`
+                                  : h.description}
+                              </span>
+                            )}
+                          </span>
+                          <span
+                            className={`shrink-0 font-bold ${h.amount < 0 ? "text-destructive" : "text-success"}`}
+                          >
+                            {h.amount > 0 ? "+" : ""}
+                            {etb(h.amount)}
+                          </span>
+                        </div>
+                      ))
+                    )}
                   </div>
                 </div>
               </div>
@@ -1704,6 +1845,7 @@ function Page({
                           onClick={() => {
                             setSelectedUserId(u.id);
                             setAdjustment("");
+                            void loadMemberDetails(u.id);
                           }}
                           className="flex w-full items-center justify-between gap-2 py-3 text-left hover:text-primary"
                         >
