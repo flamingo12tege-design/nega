@@ -2608,17 +2608,17 @@ function Page({
                   <Wallet className="h-5 w-5" />
                 </span>
                 <div>
-                  <p className="font-bold">Deposits</p>
+                  <p className="font-bold text-primary">Deposits</p>
                   <p className="text-xs text-muted-foreground">
                     Pending, failed checks and completed credits.
                   </p>
                 </div>
               </div>
 
-              <div className={card}>
-                <div className="flex items-center justify-between gap-3">
+              <div className="rounded-2xl bg-card p-4 shadow-card">
+                <div className="flex items-center justify-between gap-3 px-4 py-3">
                   <div>
-                    <p className="font-bold">Pending deposits</p>
+                    <p className="font-bold text-primary">Pending deposits</p>
                     <p className="mt-1 text-xs text-muted-foreground">
                       Unverified deposits stay pending until an admin approves
                       them.
@@ -2637,28 +2637,37 @@ function Page({
                 </div>
                 <div className="mt-3 divide-y">
                   {pendingRecharges.length === 0 ? (
-                    <p className="py-3 text-sm text-muted-foreground">
-                      No deposits awaiting approval.
-                    </p>
+                    <div className="flex flex-col items-center justify-center py-8 text-center">
+                      <Clock3 className="h-8 w-8 text-muted-foreground/50 mb-2" />
+                      <p className="text-sm text-muted-foreground">
+                        No deposits awaiting approval.
+                      </p>
+                    </div>
                   ) : (
                     pendingRecharges.map((row) => (
                       <div
                         key={row.id}
-                        className="flex flex-wrap items-center justify-between gap-3 py-3"
+                        className="group flex items-start justify-between gap-4 px-4 py-3.5 rounded-xl border border-transparent hover:border-border transition-colors"
                       >
                         <div className="min-w-0 flex-1">
-                          <p className="flex flex-wrap items-center gap-2 font-bold">
-                            {etb(row.amount)}
+                          <div className="flex items-center gap-2 mb-1">
+                            <span className="text-lg font-bold text-primary">
+                              {etb(row.amount)}
+                            </span>
                             {!hasValidPhone(row.phone) && (
-                              <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-[11px] font-bold text-destructive">
+                              <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-bold text-destructive">
                                 No phone
                               </span>
                             )}
-                          </p>
-                          <p className="truncate text-xs text-muted-foreground">
-                            Member {row.member_id || row.user_id} ·{" "}
-                            {row.transaction_ref || "No transaction reference"}{" "}
-                            · {fmtDate(row.created_at)}
+                          </div>
+                          <p className="truncate text-xs text-muted-foreground leading-snug">
+                            <span className="font-semibold">
+                              Member {row.member_id || row.user_id}
+                            </span>
+                            {" · "}
+                            {row.transaction_ref || "No transaction reference"}
+                            {" · "}
+                            {fmtDate(row.created_at)}
                           </p>
                           {row.proof_url && (
                             <button
@@ -2673,7 +2682,7 @@ function Page({
                                     url: data.signedUrl,
                                   });
                               }}
-                              className="mt-1 text-xs font-bold text-accent"
+                              className="mt-2 text-xs font-bold text-accent hover:underline"
                             >
                               View screenshot
                             </button>
@@ -2684,14 +2693,14 @@ function Page({
                             type="button"
                             disabled={!hasValidPhone(row.phone)}
                             onClick={() => void approveRecharge(row.id)}
-                            className="rounded-lg bg-success px-3 py-2 text-xs font-bold text-success-foreground disabled:bg-muted disabled:text-muted-foreground"
+                            className="rounded-xl bg-success px-3 py-2 text-sm font-bold text-success-foreground disabled:bg-muted disabled:text-muted-foreground disabled:cursor-not-allowed"
                           >
                             Approve
                           </button>
                           <button
                             type="button"
                             onClick={() => void rejectRecharge(row.id)}
-                            className="rounded-lg bg-secondary px-3 py-2 text-xs font-bold text-destructive"
+                            className="rounded-xl bg-secondary px-3 py-2 text-sm font-bold text-destructive"
                           >
                             Reject
                           </button>
@@ -2702,10 +2711,12 @@ function Page({
                 </div>
               </div>
 
-              <div className={card}>
-                <div className="flex items-center justify-between gap-3">
+              <div className="rounded-2xl bg-card p-4 shadow-card">
+                <div className="flex items-center justify-between gap-3 px-4 py-3">
                   <div>
-                    <p className="font-bold">Failed deposit verifications</p>
+                    <p className="font-bold text-primary">
+                      Failed deposit verifications
+                    </p>
                     <p className="mt-1 text-xs text-muted-foreground">
                       Rejected or unverifiable CBE payments. Rejected attempts
                       are logged here but never added to pending deposits.
@@ -2721,33 +2732,46 @@ function Page({
                 </div>
                 <div className="mt-3 divide-y">
                   {verificationLogs.length === 0 ? (
-                    <p className="py-3 text-sm text-muted-foreground">
-                      No failed deposit verifications logged.
-                    </p>
+                    <div className="flex flex-col items-center justify-center py-8 text-center">
+                      <X className="h-8 w-8 text-muted-foreground/50 mb-2" />
+                      <p className="text-sm text-muted-foreground">
+                        No failed deposit verifications logged.
+                      </p>
+                    </div>
                   ) : (
                     verificationLogs.map((row) => (
                       <div
                         key={row.id}
-                        className="flex flex-wrap items-center justify-between gap-3 py-3"
+                        className="group flex items-start justify-between gap-4 px-4 py-3.5 rounded-xl border border-transparent hover:border-border transition-colors"
                       >
                         <div className="min-w-0 flex-1">
-                          <p className="flex flex-wrap items-center gap-2 font-bold">
-                            {etb(row.amount)}
+                          <div className="flex items-center gap-2 mb-1">
+                            <span className="text-lg font-bold text-primary">
+                              {etb(row.amount)}
+                            </span>
                             <span
-                              className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${row.outcome === "rejected" ? "bg-destructive/10 text-destructive" : "bg-warning/20 text-primary"}`}
+                              className={
+                                row.outcome === "rejected"
+                                  ? "rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-bold text-destructive"
+                                  : "rounded-full bg-warning/20 px-2 py-0.5 text-[10px] font-bold text-primary"
+                              }
                             >
                               {row.outcome === "rejected"
                                 ? "Rejected"
                                 : "Manual review"}
                             </span>
-                          </p>
-                          <p className="truncate text-xs text-muted-foreground">
-                            Member {row.member_id || row.user_id} ·{" "}
-                            {row.transaction_ref || "No transaction reference"}{" "}
-                            · {fmtDate(row.created_at)}
+                          </div>
+                          <p className="truncate text-xs text-muted-foreground leading-snug">
+                            <span className="font-semibold">
+                              Member {row.member_id || row.user_id}
+                            </span>
+                            {" · "}
+                            {row.transaction_ref || "No transaction reference"}
+                            {" · "}
+                            {fmtDate(row.created_at)}
                           </p>
                           {row.reason && (
-                            <p className="mt-1 text-xs text-muted-foreground">
+                            <p className="mt-2 text-xs text-muted-foreground">
                               {row.reason}
                             </p>
                           )}
@@ -2764,7 +2788,7 @@ function Page({
                                     url: data.signedUrl,
                                   });
                               }}
-                              className="mt-1 text-xs font-bold text-accent"
+                              className="mt-2 text-xs font-bold text-accent hover:underline"
                             >
                               View screenshot
                             </button>
@@ -2776,10 +2800,10 @@ function Page({
                 </div>
               </div>
 
-              <div className={card}>
-                <div className="flex items-center justify-between gap-3">
+              <div className="rounded-2xl bg-card p-4 shadow-card">
+                <div className="flex items-center justify-between gap-3 px-4 py-3">
                   <div>
-                    <p className="font-bold">Deposit history</p>
+                    <p className="font-bold text-primary">Deposit history</p>
                     <p className="mt-1 text-xs text-muted-foreground">
                       Completed and rejected deposits with reference, method and
                       approval source — separate from withdrawals.
@@ -2795,40 +2819,51 @@ function Page({
                 </div>
                 <div className="mt-3 divide-y">
                   {depositHistory.length === 0 ? (
-                    <p className="py-3 text-sm text-muted-foreground">
-                      No deposits recorded yet.
-                    </p>
+                    <div className="flex flex-col items-center justify-center py-8 text-center">
+                      <ReceiptText className="h-8 w-8 text-muted-foreground/50 mb-2" />
+                      <p className="text-sm text-muted-foreground">
+                        No deposits recorded yet.
+                      </p>
+                    </div>
                   ) : (
                     depositHistory.map((row) => (
                       <div
                         key={row.id}
-                        className="flex flex-wrap items-center justify-between gap-3 py-3"
+                        className="group flex items-start justify-between gap-4 px-4 py-3.5 rounded-xl border border-transparent hover:border-border transition-colors"
                       >
                         <div className="min-w-0 flex-1">
-                          <p className="flex flex-wrap items-center gap-2 font-bold">
-                            {etb(Math.abs(row.amount))}
+                          <div className="flex flex-wrap items-center gap-2 mb-1">
+                            <span className="text-lg font-bold text-primary">
+                              {etb(Math.abs(row.amount))}
+                            </span>
                             <span
-                              className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${row.status === "completed" ? "bg-success/15 text-success" : "bg-destructive/10 text-destructive"}`}
+                              className={
+                                row.status === "completed"
+                                  ? "rounded-full bg-success/15 px-2 py-0.5 text-[10px] font-bold text-success"
+                                  : "rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-bold text-destructive"
+                              }
                             >
                               {row.status === "completed"
                                 ? "Completed"
                                 : "Rejected"}
                             </span>
                             {row.approvalSource === "api" && (
-                              <span className="rounded-full bg-success/15 px-2 py-0.5 text-[11px] font-bold text-success">
+                              <span className="rounded-full bg-success/15 px-2 py-0.5 text-[10px] font-bold text-success">
                                 API approved
                               </span>
                             )}
                             {row.approvalSource === "admin" && (
-                              <span className="rounded-full bg-tint-violet px-2 py-0.5 text-[11px] font-bold text-primary">
+                              <span className="rounded-full bg-tint-violet px-2 py-0.5 text-[10px] font-bold text-primary">
                                 Admin approved
                               </span>
                             )}
-                          </p>
-                          <p className="mt-1 truncate text-xs text-muted-foreground">
-                            {row.transaction_ref
-                              ? `Ref ${row.transaction_ref}`
-                              : "No transaction reference"}
+                          </div>
+                          <p className="truncate text-xs text-muted-foreground leading-snug">
+                            <span className="font-semibold">
+                              {row.transaction_ref
+                                ? `Ref ${row.transaction_ref}`
+                                : "No transaction reference"}
+                            </span>
                             {row.description ? ` · ${row.description}` : ""}
                           </p>
                           <p className="truncate text-xs text-muted-foreground">
@@ -2848,7 +2883,7 @@ function Page({
                                     url: data.signedUrl,
                                   });
                               }}
-                              className="mt-1 text-xs font-bold text-accent"
+                              className="mt-2 text-xs font-bold text-accent hover:underline"
                             >
                               View screenshot
                             </button>
