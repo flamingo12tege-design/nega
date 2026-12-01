@@ -23,16 +23,56 @@ import { ProductCard } from "@/components/cas/ProductCard";
 import { etb } from "@/lib/format";
 
 const activities = [
-  { label: "NEW DEPOSIT", value: "+251987****89", icon: "deposit" as const },
-  { label: "WIN SPIN", value: "ETB 50", icon: "spin" as const },
-  { label: "PACKAGE", value: "Electric Kettle", icon: "package" as const },
-  { label: "NEW DEPOSIT", value: "+251911****45", icon: "deposit" as const },
-  { label: "WIN SPIN", value: "ETB 20", icon: "spin" as const },
-  { label: "PACKAGE", value: "Steam Iron", icon: "package" as const },
-  { label: "NEW DEPOSIT", value: "+251945****12", icon: "deposit" as const },
-  { label: "WIN SPIN", value: "ETB 50", icon: "spin" as const },
-  { label: "PACKAGE", value: "Blender", icon: "package" as const },
-  { label: "NEW DEPOSIT", value: "+251970****67", icon: "deposit" as const },
+  {
+    label: "1300 ETB deposited",
+    value: "+251987****89",
+    icon: "deposit" as const,
+  },
+  {
+    label: "won 50 ETB by spin",
+    value: "+251911****45",
+    icon: "spin" as const,
+  },
+  {
+    label: "purchased Electric Kettle",
+    value: "1300 ETB",
+    icon: "package" as const,
+  },
+  {
+    label: "1300 ETB deposited",
+    value: "+251945****12",
+    icon: "deposit" as const,
+  },
+  {
+    label: "won 20 ETB by spin",
+    value: "+251987****89",
+    icon: "spin" as const,
+  },
+  {
+    label: "purchased Steam Iron",
+    value: "4200 ETB",
+    icon: "package" as const,
+  },
+  {
+    label: "1300 ETB deposited",
+    value: "+251911****45",
+    icon: "deposit" as const,
+  },
+  {
+    label: "won 50 ETB by spin",
+    value: "+251945****12",
+    icon: "spin" as const,
+  },
+  {
+    label: "purchased Blender",
+    value: "12500 ETB",
+    icon: "package" as const,
+  },
+  {
+    label: "1300 ETB deposited",
+    value: "+251970****67",
+    icon: "deposit" as const,
+  },
 ] as const;
 
 export const Route = createFileRoute("/")({
