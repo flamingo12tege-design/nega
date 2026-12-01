@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type UIEvent } from "react";
-import { Bell, Download } from "lucide-react";
+import { Bell, Download, Send, RotateCw, Gift } from "lucide-react";
 import {
   RechargeTileIcon,
   WithdrawTileIcon,
@@ -20,6 +20,20 @@ import { useStore } from "@/lib/store";
 import { Logo } from "@/components/cas/Logo";
 import { Section } from "@/components/cas/AppShell";
 import { ProductCard } from "@/components/cas/ProductCard";
+import { etb } from "@/lib/format";
+
+const activities = [
+  { label: "NEW DEPOSIT", value: "+251987****89", icon: "deposit" as const },
+  { label: "WIN SPIN", value: "ETB 50", icon: "spin" as const },
+  { label: "PACKAGE", value: "Electric Kettle", icon: "package" as const },
+  { label: "NEW DEPOSIT", value: "+251911****45", icon: "deposit" as const },
+  { label: "WIN SPIN", value: "ETB 20", icon: "spin" as const },
+  { label: "PACKAGE", value: "Steam Iron", icon: "package" as const },
+  { label: "NEW DEPOSIT", value: "+251945****12", icon: "deposit" as const },
+  { label: "WIN SPIN", value: "ETB 50", icon: "spin" as const },
+  { label: "PACKAGE", value: "Blender", icon: "package" as const },
+  { label: "NEW DEPOSIT", value: "+251970****67", icon: "deposit" as const },
+] as const;
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -124,14 +138,13 @@ function Hero() {
 function Home() {
   const packages = useStore((s) => s.packages);
   const [memberId, setMemberId] = useState("CAS Member");
-  const quick = [
-    { to: "/news", label: "News", Icon: NewsIcon },
-    { to: "/gifts", label: "Gifts", Icon: GiftsIcon },
-    { to: "/lucky-wheel", label: "Lucky Wheel", Icon: LuckyWheelIcon },
-    { to: "/about", label: "About", Icon: AboutIcon },
-    { to: "/team", label: "Invite", Icon: InviteIcon },
-    { to: "/support", label: "Support", Icon: SupportIcon },
-  ] as const;
+  const [activity, setActivity] = useState<{
+    label: string;
+    value: string;
+    icon: "deposit" | "spin" | "package";
+  } | null>(null);
+  const [activityVisible, setActivityVisible] = useState(false);
+  const activityIndex = useRef(0);
 
   useEffect(() => {
     const loadProfile = async () => {
@@ -148,8 +161,73 @@ function Home() {
     void loadProfile();
   }, []);
 
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    let hideTimer: ReturnType<typeof setTimeout>;
+
+    const next = () => {
+      setActivityVisible(false);
+      hideTimer = setTimeout(() => {
+        activityIndex.current = (activityIndex.current + 1) % activities.length;
+        setActivity(activities[activityIndex.current]!);
+        setActivityVisible(true);
+        timer = setTimeout(next, 4000);
+      }, 500);
+    };
+
+    timer = setTimeout(next, 4000);
+    return () => {
+      clearTimeout(timer);
+      clearTimeout(hideTimer);
+    };
+  }, []);
+
+  const quick = [
+    { to: "/news", label: "News", Icon: NewsIcon },
+    { to: "/gifts", label: "Gifts", Icon: GiftsIcon },
+    { to: "/lucky-wheel", label: "Lucky Wheel", Icon: LuckyWheelIcon },
+    { to: "/about", label: "About", Icon: AboutIcon },
+    { to: "/team", label: "Invite", Icon: InviteIcon },
+    { to: "/support", label: "Support", Icon: SupportIcon },
+  ] as const;
+
   return (
     <div>
+      {activity && activityVisible && (
+        <div className="px-5 pt-3">
+          <div
+            className={`flex items-center gap-3 rounded-xl px-4 py-3 shadow-card border border-border transition-all duration-300 ${
+              activityVisible
+                ? "opacity-100 translate-y-0"
+                : "opacity-0 translate-y-[-12px]"
+            }`}
+          >
+            <span
+              className={`grid h-10 w-10 place-items-center rounded-full ${
+                activity.icon === "deposit"
+                  ? "bg-success/15 text-success"
+                  : activity.icon === "spin"
+                    ? "bg-warning/20 text-primary"
+                    : "bg-accent/20 text-primary"
+              }`}
+            >
+              {activity.icon === "deposit" ? (
+                <Send className="h-5 w-5" />
+              ) : activity.icon === "spin" ? (
+                <RotateCw className="h-5 w-5" />
+              ) : (
+                <Gift className="h-5 w-5" />
+              )}
+            </span>
+            <span className="text-[11px] font-extrabold uppercase tracking-wider text-primary">
+              {activity.label}
+            </span>
+            <span className="text-sm font-extrabold text-accent">
+              {activity.value}
+            </span>
+          </div>
+        </div>
+      )}
       <Hero />
 
       <div className="mt-5 grid grid-cols-2 gap-3 px-5">
