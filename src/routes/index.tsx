@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type UIEvent } from "react";
-import { Bell, Download, Send, RotateCw, Gift, Crown } from "lucide-react";
+import { Bell, Download } from "lucide-react";
 import {
   RechargeTileIcon,
   WithdrawTileIcon,
@@ -20,7 +20,6 @@ import { useStore } from "@/lib/store";
 import { Logo } from "@/components/cas/Logo";
 import { Section } from "@/components/cas/AppShell";
 import { ProductCard } from "@/components/cas/ProductCard";
-import { etb } from "@/lib/format";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -169,47 +168,6 @@ function Home() {
           Withdraw
         </Link>
       </div>
-
-      {/* Activity ticker */}
-      <section className="mt-6 px-5 overflow-hidden">
-        <div className="relative h-10 bg-primary rounded-xl p-2 overflow-hidden mask-gradient">
-          <div className="absolute inset-0 bg-gradient-to-r from-transparent via-primary/90 to-transparent" />
-          <div className="relative flex items-center gap-6 animate-[marquee_20s_linear_infinite]">
-            <span className="text-xs font-bold text-white">NEW DEPOSIT</span>
-            <span className="text-sm font-extrabold text-accent">
-              +251987****89
-            </span>
-            <span className="text-xs font-bold text-white">WIN SPIN</span>
-            <span className="text-sm font-extrabold text-accent">ETB 50</span>
-            <span className="text-xs font-bold text-white">PACKAGE</span>
-            <span className="text-sm font-extrabold text-accent">
-              Electric Kettle
-            </span>
-            <span className="text-xs font-bold text-white">NEW DEPOSIT</span>
-            <span className="text-sm font-extrabold text-accent">
-              +251911****45
-            </span>
-            <span className="text-xs font-bold text-white">WIN SPIN</span>
-            <span className="text-sm font-extrabold text-accent">ETB 20</span>
-            <span className="text-xs font-bold text-white">PACKAGE</span>
-            <span className="text-sm font-extrabold text-accent">
-              Steam Iron
-            </span>
-            <span className="text-xs font-bold text-white">NEW DEPOSIT</span>
-            <span className="text-sm font-extrabold text-accent">
-              +251945****12
-            </span>
-            <span className="text-xs font-bold text-white">WIN SPIN</span>
-            <span className="text-sm font-extrabold text-accent">ETB 50</span>
-            <span className="text-xs font-bold text-white">PACKAGE</span>
-            <span className="text-sm font-extrabold text-accent">Blender</span>
-            <span className="text-xs font-bold text-white">NEW DEPOSIT</span>
-            <span className="text-sm font-extrabold text-accent">
-              +251970****67
-            </span>
-          </div>
-        </div>
-      </section>
 
       <div className="mt-6 grid grid-cols-3 gap-x-3 gap-y-4 px-5 sm:grid-cols-6">
         {quick.map(({ to, label, Icon }) => (
