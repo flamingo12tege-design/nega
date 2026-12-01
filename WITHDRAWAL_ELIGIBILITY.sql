@@ -146,6 +146,18 @@ begin
   -- both pass the once/day and available-income checks.
   perform 1 from public.profiles where id = v_user_id for update;
 
+  -- A member must have at least one verified CBE deposit before withdrawing.
+  if not exists (
+    select 1
+    from public.wallet_ledger
+    where user_id = v_user_id
+      and type in ('recharge', 'deposit')
+      and status = 'completed'
+      and amount > 0
+  ) then
+    raise exception 'A verified CBE deposit is required before requesting a withdrawal';
+  end if;
+
   if v_amount <= 0 then
     raise exception 'Enter a valid withdrawal amount';
   end if;

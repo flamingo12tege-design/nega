@@ -43,6 +43,19 @@ begin
     raise exception 'Insufficient balance';
   end if;
 
+  -- A member must have at least one verified CBE deposit before buying a package.
+  -- Balance from bonuses, rewards or adjustments alone cannot fund a purchase.
+  if not exists (
+    select 1
+    from public.wallet_ledger
+    where user_id = v_user_id
+      and type in ('recharge', 'deposit')
+      and status = 'completed'
+      and amount > 0
+  ) then
+    raise exception 'A verified CBE deposit is required before buying a package';
+  end if;
+
   update public.profiles
   set wallet_balance = wallet_balance - v_price
   where id = v_user_id;
