@@ -178,13 +178,7 @@ function Hero() {
 function Home() {
   const packages = useStore((s) => s.packages);
   const [memberId, setMemberId] = useState("CAS Member");
-  const [activity, setActivity] = useState<{
-    label: string;
-    value: string;
-    icon: "deposit" | "spin" | "package";
-  } | null>(null);
-  const [activityVisible, setActivityVisible] = useState(false);
-  const activityIndex = useRef(0);
+  const [activityIndex, setActivityIndex] = useState(0);
 
   useEffect(() => {
     const loadProfile = async () => {
@@ -202,24 +196,10 @@ function Home() {
   }, []);
 
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>;
-    let hideTimer: ReturnType<typeof setTimeout>;
-
-    const next = () => {
-      setActivityVisible(false);
-      hideTimer = setTimeout(() => {
-        activityIndex.current = (activityIndex.current + 1) % activities.length;
-        setActivity(activities[activityIndex.current]!);
-        setActivityVisible(true);
-        timer = setTimeout(next, 4000);
-      }, 500);
-    };
-
-    timer = setTimeout(next, 4000);
-    return () => {
-      clearTimeout(timer);
-      clearTimeout(hideTimer);
-    };
+    const timer: ReturnType<typeof setTimeout> = setInterval(() => {
+      setActivityIndex((i) => (i + 1) % activities.length);
+    }, 4000);
+    return () => clearInterval(timer);
   }, []);
 
   const quick = [
@@ -233,41 +213,60 @@ function Home() {
 
   return (
     <div>
-      {activity && activityVisible && (
-        <div className="px-5 pt-3">
-          <div
-            className={`flex items-center gap-3 rounded-xl px-4 py-3 shadow-card border border-border transition-all duration-300 ${
-              activityVisible
-                ? "opacity-100 translate-y-0"
-                : "opacity-0 translate-y-[-12px]"
-            }`}
-          >
-            <span
-              className={`grid h-10 w-10 place-items-center rounded-full ${
-                activity.icon === "deposit"
-                  ? "bg-success/15 text-success"
-                  : activity.icon === "spin"
-                    ? "bg-warning/20 text-primary"
-                    : "bg-accent/20 text-primary"
-              }`}
-            >
-              {activity.icon === "deposit" ? (
-                <Send className="h-5 w-5" />
-              ) : activity.icon === "spin" ? (
-                <RotateCw className="h-5 w-5" />
-              ) : (
-                <Gift className="h-5 w-5" />
-              )}
-            </span>
-            <span className="text-[11px] font-extrabold uppercase tracking-wider text-primary">
-              {activity.label}
-            </span>
-            <span className="text-sm font-extrabold text-accent">
-              {activity.value}
-            </span>
+      <div className="px-5 pt-2">
+        <div className="relative px-4">
+          <div className="relative h-10 overflow-hidden rounded-xl bg-card p-4 shadow-card border border-border">
+            {activities.map((a, idx) => (
+              <div
+                key={a.label}
+                className={`absolute inset-0 flex items-center gap-3 transition-all duration-500 ${
+                  activityIndex === idx
+                    ? "opacity-100 translate-x-0"
+                    : "opacity-0 translate-x-[-100%]"
+                }`}
+              >
+                <span
+                  className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${
+                    a.icon === "deposit"
+                      ? "bg-success/15 text-success"
+                      : a.icon === "spin"
+                        ? "bg-warning/20 text-primary"
+                        : "bg-accent/20 text-primary"
+                  }`}
+                >
+                  {a.icon === "deposit" ? (
+                    <Send className="h-5 w-5" />
+                  ) : a.icon === "spin" ? (
+                    <RotateCw className="h-5 w-5" />
+                  ) : (
+                    <Gift className="h-5 w-5" />
+                  )}
+                </span>
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-primary">
+                  {a.label}
+                </span>
+                <span className="text-sm font-extrabold text-accent">
+                  {a.value}
+                </span>
+              </div>
+            ))}
+          </div>
+          <div className="mt-2 flex justify-center gap-1.5">
+            {activities.map((_, idx) => (
+              <button
+                key={idx}
+                aria-label={`Activity ${idx + 1}`}
+                onClick={() => setActivityIndex(idx)}
+                className={`h-1.5 rounded-full transition-all duration-300 ${
+                  activityIndex === idx
+                    ? "w-6 bg-[#FF9418]"
+                    : "w-1.5 bg-[#102B4C]/20"
+                }`}
+              />
+            ))}
           </div>
         </div>
-      )}
+      </div>
       <Hero />
 
       <div className="mt-5 grid grid-cols-2 gap-3 px-5">
