@@ -3,8 +3,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
-  Gift,
+  ArrowRight,
+  Check,
   Clock3,
+  Gift,
+  Loader2,
   PackageOpen,
   Users,
   type LucideIcon,
@@ -26,6 +29,7 @@ import {
 import { actions, useReferral, useStore } from "@/lib/store";
 import { supabase } from "@/lib/supabase";
 import { PageHeader, Section } from "@/components/cas/AppShell";
+import { FreeTaskGiftIcon } from "@/components/cas/MoneyIcons";
 import { IncomeSuccessModal } from "@/components/cas/IncomeSuccessModal";
 import type { TaskStatus } from "@/lib/mock-data";
 import { walletQueryKey } from "@/lib/use-supabase-wallet";
@@ -124,6 +128,23 @@ function Page() {
     { amount: taskAmount, days: taskDays },
   );
   const [claimingTask, setClaimingTask] = useState(false);
+  const taskClaimedDays = Math.max(0, taskDays - freeTask.daysLeft);
+  const taskProgress = Math.min(
+    100,
+    Math.round((taskClaimedDays / taskDays) * 100),
+  );
+  const freeTaskLabel = claimingTask
+    ? "Claiming…"
+    : freeTask.claimedToday
+      ? "Claimed today"
+      : freeTask.claimable
+        ? "Claim today"
+        : "Completed";
+  const FreeTaskButtonIcon = claimingTask
+    ? Loader2
+    : freeTask.claimable && !freeTask.claimedToday
+      ? ArrowRight
+      : Check;
 
   const purchases = useMemo(
     () =>
@@ -383,44 +404,82 @@ function Page() {
       </div>
 
       {freeTask.visible && (
-        <Section title="Free Daily Task">
-          <div className="rounded-2xl bg-card p-4 shadow-card">
-            <div className="flex items-center gap-3">
-              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-primary text-accent">
-                <Gift className="h-5 w-5" />
+        <Section
+          title="Free Daily Task"
+          action={
+            <span className="rounded-full bg-secondary px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+              One claim / day
+            </span>
+          }
+        >
+          <div className="rounded-3xl bg-card p-4 shadow-card ring-1 ring-border/50">
+            <div className="flex items-start gap-3">
+              <span
+                className={`grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-tint-orange/70 ${freeTask.claimable ? "gift-float" : ""}`}
+              >
+                <FreeTaskGiftIcon className="h-11 w-11 drop-shadow-sm" />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="font-bold">Free daily task</p>
-                <p className="text-xs text-muted-foreground">
-                  Day {freeTask.day} of {taskDays} · {etb(taskAmount)} per day ·
-                  up to {etb(taskAmount * taskDays)} total
+                <div className="flex items-start justify-between gap-2">
+                  <p className="text-[15px] font-extrabold leading-tight text-primary">
+                    Free daily task
+                  </p>
+                  <span className="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-[10px] font-bold text-primary">
+                    Free
+                  </span>
+                </div>
+                <p className="mt-1 text-xs font-semibold text-muted-foreground">
+                  Day {freeTask.day} of {taskDays}
+                </p>
+                <p className="mt-0.5 break-words text-xs text-muted-foreground">
+                  {etb(taskAmount)} per day
+                </p>
+                <p className="mt-1 text-sm font-extrabold text-accent">
+                  {etb(taskAmount * taskDays)} total
                 </p>
               </div>
-              <span className="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-[11px] font-bold text-primary">
-                Free
+            </div>
+
+            <div className="mt-4 flex items-center gap-2" aria-hidden="true">
+              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-secondary">
+                <div
+                  className="h-full rounded-full bg-accent transition-[width] duration-500 ease-out"
+                  style={{ width: `${taskProgress}%` }}
+                />
+              </div>
+              <span className="text-[11px] font-bold tabular-nums text-muted-foreground">
+                {taskClaimedDays}/{taskDays}
               </span>
             </div>
-            {freeTask.claimedToday && (
-              <p className="mt-3 flex items-center gap-1.5 rounded-xl bg-muted px-3 py-2 text-xs text-muted-foreground">
+
+            {freeTask.claimedToday ? (
+              <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
                 <Clock3 className="h-3.5 w-3.5" />
                 Next claim unlocks tomorrow.
               </p>
-            )}
-            <div className="mt-4">
-              <button
-                disabled={!freeTask.claimable || claimingTask}
-                onClick={() => void claimFreeTask()}
-                className="press rounded-xl bg-accent px-4 py-2.5 text-sm font-bold text-accent-foreground disabled:bg-muted disabled:text-muted-foreground"
-              >
-                {claimingTask
-                  ? "Claiming..."
-                  : freeTask.claimedToday
-                    ? "Claimed today"
-                    : freeTask.claimable
-                      ? "Claim today"
-                      : "Completed"}
-              </button>
-            </div>
+            ) : freeTask.daysLeft === 0 ? (
+              <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
+                <Check className="h-3.5 w-3.5" />
+                All {taskDays} days claimed.
+              </p>
+            ) : null}
+
+            <button
+              type="button"
+              disabled={!freeTask.claimable || claimingTask}
+              aria-label={
+                freeTask.claimable
+                  ? `Claim ${etb(taskAmount)} daily reward`
+                  : freeTaskLabel
+              }
+              onClick={() => void claimFreeTask()}
+              className="press mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-sm font-bold text-accent-foreground transition-[background-color,opacity] duration-200 hover:brightness-[1.03] disabled:bg-secondary disabled:text-muted-foreground"
+            >
+              <FreeTaskButtonIcon
+                className={`h-4 w-4 ${claimingTask ? "animate-spin" : ""}`}
+              />
+              <span aria-live="polite">{freeTaskLabel}</span>
+            </button>
           </div>
         </Section>
       )}
