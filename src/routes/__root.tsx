@@ -21,7 +21,11 @@ import { Toaster } from "@/components/ui/sonner";
 import { supabase } from "@/lib/supabase";
 import { verifyAccountProfile } from "@/lib/account-profile";
 import { actions, useStore } from "@/lib/store";
-import { appliances as seedAppliances, defaultNewsImage, defaultPackageImage } from "@/lib/mock-data";
+import {
+  appliances as seedAppliances,
+  defaultNewsImage,
+  defaultPackageImage,
+} from "@/lib/mock-data";
 
 import { markNoticeShown, shouldShowNotice } from "@/lib/notice";
 import { queryKeys } from "@/lib/queries";
@@ -40,10 +44,15 @@ function NotFoundComponent() {
             <SearchX className="h-11 w-11" strokeWidth={1.8} />
           </span>
         </div>
-        <p className="mt-5 text-sm font-extrabold uppercase tracking-[0.35em] text-accent">Error 404</p>
-        <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-primary">This page wandered off</h1>
+        <p className="mt-5 text-sm font-extrabold uppercase tracking-[0.35em] text-accent">
+          Error 404
+        </p>
+        <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-primary">
+          This page wandered off
+        </h1>
         <p className="mx-auto mt-3 max-w-sm text-sm leading-6 text-muted-foreground">
-          The link may be outdated, or the page may have moved. Let’s get you back to something useful.
+          The link may be outdated, or the page may have moved. Let’s get you
+          back to something useful.
         </p>
         <div className="mt-7 grid grid-cols-2 gap-3">
           <Link
@@ -75,7 +84,8 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
           This page didn't load
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Something went wrong on our end. You can try refreshing or head back home.
+          Something went wrong on our end. You can try refreshing or head back
+          home.
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button
@@ -99,38 +109,49 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   );
 }
 
-export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
-  head: () => ({
-    // Replace these placeholders with the app's name and description when first building the app.
-    // Each content route, / included, must still set its own head(). Never add og:image or
-    // twitter:image here: every page without its own would inherit the root's preview image.
-    meta: [
-      { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
-      // Sensitive pages must never leak their full URL through the Referer header.
-      { name: "referrer", content: "no-referrer" },
-      { name: "theme-color", content: "#092653" },
-      { title: "CAS — Home Appliances" },
-      { name: "description", content: "CAS: quality home appliances, rewards and referrals." },
-      { property: "og:title", content: "CAS — Home Appliances" },
-      { property: "og:description", content: "CAS: quality home appliances, rewards and referrals." },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-    links: [
-      {
-        rel: "stylesheet",
-        href: appCss,
-      },
-      { rel: "icon", href: "/favicon.png", type: "image/png" },
-      { rel: "manifest", href: "/manifest.webmanifest" },
-    ],
-  }),
-  shellComponent: RootShell,
-  component: RootComponent,
-  notFoundComponent: NotFoundComponent,
-  errorComponent: ErrorComponent,
-});
+export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
+  {
+    head: () => ({
+      // Replace these placeholders with the app's name and description when first building the app.
+      // Each content route, / included, must still set its own head(). Never add og:image or
+      // twitter:image here: every page without its own would inherit the root's preview image.
+      meta: [
+        { charSet: "utf-8" },
+        {
+          name: "viewport",
+          content: "width=device-width, initial-scale=1, viewport-fit=cover",
+        },
+        // Sensitive pages must never leak their full URL through the Referer header.
+        { name: "referrer", content: "no-referrer" },
+        { name: "theme-color", content: "#092653" },
+        { title: "CAS — Home Appliances" },
+        {
+          name: "description",
+          content: "CAS: quality home appliances, rewards and referrals.",
+        },
+        { property: "og:title", content: "CAS — Home Appliances" },
+        {
+          property: "og:description",
+          content: "CAS: quality home appliances, rewards and referrals.",
+        },
+        { property: "og:type", content: "website" },
+        { name: "twitter:card", content: "summary_large_image" },
+      ],
+      links: [
+        {
+          rel: "stylesheet",
+          href: appCss,
+        },
+        { rel: "icon", href: "/favicon.png", type: "image/png" },
+        { rel: "manifest", href: "/manifest.webmanifest" },
+      ],
+    }),
+    shellComponent: RootShell,
+    component: RootComponent,
+    notFoundComponent: NotFoundComponent,
+    errorComponent: ErrorComponent,
+  },
+);
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
@@ -148,17 +169,20 @@ function RootShell({ children }: { children: ReactNode }) {
 
 /** Pages that do not require a signed-in member. */
 const isPublicPath = (path: string) =>
-  path === "/login" ||
-  path === "/register" ||
-  path.startsWith("/casadmin");
+  path === "/login" || path === "/register" || path.startsWith("/casadmin");
 
 function AuthSplash() {
   return (
     <div className="grid min-h-dvh place-items-center bg-surface px-5">
       <div className="flex flex-col items-center gap-3 text-center">
         <Logo className="h-10" />
-        <span className="h-5 w-5 animate-spin rounded-full border-2 border-primary/20 border-t-primary" aria-hidden="true" />
-        <p className="text-xs font-semibold text-muted-foreground">Checking your session…</p>
+        <span
+          className="h-5 w-5 animate-spin rounded-full border-2 border-primary/20 border-t-primary"
+          aria-hidden="true"
+        />
+        <p className="text-xs font-semibold text-muted-foreground">
+          Checking your session…
+        </p>
       </div>
     </div>
   );
@@ -179,7 +203,17 @@ function RootComponent() {
   // an old link, a copied screenshot URL or a malicious third party.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const sensitive = ["account", "account_number", "bank_account", "password", "pw", "token", "secret", "email", "phone"];
+    const sensitive = [
+      "account",
+      "account_number",
+      "bank_account",
+      "password",
+      "pw",
+      "token",
+      "secret",
+      "email",
+      "phone",
+    ];
     let changed = false;
     for (const key of sensitive) {
       if (params.has(key)) {
@@ -197,21 +231,24 @@ function RootComponent() {
     }
   }, [path]);
 
-
-
   // Daily announcement on the dashboard: once per day.
   useEffect(() => {
     if (path !== "/") {
       setShowNotice(false);
       return;
     }
-    if (!sessionReady || !authed) return;
+    if (!sessionReady || !authed) {
+      setShowNotice(false);
+      return;
+    }
     if (shouldShowNotice()) setShowNotice(true);
   }, [sessionReady, authed, path]);
 
   useEffect(() => {
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).catch(() => undefined);
+      navigator.serviceWorker
+        .register("/sw.js", { updateViaCache: "none" })
+        .catch(() => undefined);
     }
 
     const loadSupabase = async () => {
@@ -221,7 +258,11 @@ function RootComponent() {
         let signedIn = Boolean(sessionData.session);
         // A deleted profile leaves the auth session alive. Sign out that user
         // on page load as well, not just at the login form.
-        if (signedIn && userId && (await verifyAccountProfile(userId)) === "missing") {
+        if (
+          signedIn &&
+          userId &&
+          (await verifyAccountProfile(userId)) === "missing"
+        ) {
           signedIn = false;
         }
         actions.setLoggedIn(signedIn);
@@ -235,23 +276,32 @@ function RootComponent() {
 
       const { data, error } = await supabase
         .from("packages")
-        .select("id,tier,name,price,daily_payout,image_url,short_description,details,locked")
+        .select(
+          "id,tier,name,price,daily_payout,image_url,short_description,details,locked",
+        )
         .order("tier", { ascending: true });
 
       if (!error && data) {
-        actions.setPackages(data.map((row) => {
-          const seed = seedAppliances.find((item) => item.id === row.id);
-          return {
-            id: row.id,
-            tier: row.tier,
-            name: row.name,
-            price: Number(row.price),
-            dailyPayout: Number(row.daily_payout),
-            image: seed?.image ?? row.image_url ?? defaultPackageImage,
-            short: row.short_description || seed?.short || "CAS appliance package.",
-            details: Array.isArray(row.details) ? row.details : seed?.details ?? ["CAS appliance package"],
-          };
-        }));
+        actions.setPackages(
+          data.map((row) => {
+            const seed = seedAppliances.find((item) => item.id === row.id);
+            return {
+              id: row.id,
+              tier: row.tier,
+              name: row.name,
+              price: Number(row.price),
+              dailyPayout: Number(row.daily_payout),
+              image: seed?.image ?? row.image_url ?? defaultPackageImage,
+              short:
+                row.short_description ||
+                seed?.short ||
+                "CAS appliance package.",
+              details: Array.isArray(row.details)
+                ? row.details
+                : (seed?.details ?? ["CAS appliance package"]),
+            };
+          }),
+        );
       }
 
       const { data: newsData } = await supabase
@@ -259,33 +309,37 @@ function RootComponent() {
         .select("id,title,body,tag,image_url,created_at")
         .order("created_at", { ascending: false });
       if (Array.isArray(newsData)) {
-        actions.setNews(newsData.map((row) => ({
-          id: String(row.id),
-          title: String(row.title ?? ""),
-          body: String(row.body ?? ""),
-          tag: String(row.tag ?? "Announcement"),
-          image: row.image_url ? String(row.image_url) : defaultNewsImage,
-          date: String(row.created_at ?? "").slice(0, 10),
-        })));
+        actions.setNews(
+          newsData.map((row) => ({
+            id: String(row.id),
+            title: String(row.title ?? ""),
+            body: String(row.body ?? ""),
+            tag: String(row.tag ?? "Announcement"),
+            image: row.image_url ? String(row.image_url) : defaultNewsImage,
+            date: String(row.created_at ?? "").slice(0, 10),
+          })),
+        );
       }
     };
 
     void loadSupabase();
 
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
-      const signedIn = Boolean(session);
-      actions.setLoggedIn(signedIn);
-      setHasSession(signedIn);
-      setSessionReady(true);
-      void queryClient.invalidateQueries({ queryKey: queryKeys.session });
-      void queryClient.invalidateQueries({ queryKey: walletQueryKey });
-      if (!signedIn) {
-        queryClient.removeQueries({ queryKey: ["profile"] });
-        queryClient.removeQueries({ queryKey: ["purchases"] });
-        queryClient.removeQueries({ queryKey: ["daily-claims"] });
-        queryClient.removeQueries({ queryKey: walletQueryKey });
-      }
-    });
+    const { data: authListener } = supabase.auth.onAuthStateChange(
+      (_event, session) => {
+        const signedIn = Boolean(session);
+        actions.setLoggedIn(signedIn);
+        setHasSession(signedIn);
+        setSessionReady(true);
+        void queryClient.invalidateQueries({ queryKey: queryKeys.session });
+        void queryClient.invalidateQueries({ queryKey: walletQueryKey });
+        if (!signedIn) {
+          queryClient.removeQueries({ queryKey: ["profile"] });
+          queryClient.removeQueries({ queryKey: ["purchases"] });
+          queryClient.removeQueries({ queryKey: ["daily-claims"] });
+          queryClient.removeQueries({ queryKey: walletQueryKey });
+        }
+      },
+    );
 
     return () => authListener.subscription.unsubscribe();
   }, [queryClient]);

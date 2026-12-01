@@ -175,6 +175,20 @@ const submitVerifiedRechargeFn = createServerFn({ method: "POST" }).handler(
       .trim()
       .toLowerCase();
     const autoApproveEnabled = autoApproveSetting !== "false";
+
+    // Manual approval requires a real receipt image in storage. A reference
+    // only deposit auto-approves from this trusted server path; if an admin
+    // pauses auto-approval, require a screenshot so the row cannot get stuck.
+    if (!autoApproveEnabled && !proofPath) {
+      return {
+        ok: false,
+        outcome: "error",
+        code: "MISSING_PROOF",
+        message:
+          "Upload a receipt screenshot while deposits await manual review",
+      };
+    }
+
     const minDeposit = numericSetting(settings, "minimum_deposit_amount", 1300);
     const maxDeposit = numericSetting(
       settings,

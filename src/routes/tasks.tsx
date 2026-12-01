@@ -34,6 +34,7 @@ import {
   useDailyClaims,
   useNewUserTaskClaims,
   usePurchases,
+  usePlatformSettings,
   useProfile,
   useSessionUser,
 } from "@/lib/queries";
@@ -101,12 +102,26 @@ function Page() {
     useReferral();
   const claimedToday = claims.filter((c) => c.date === todayKey()).length;
 
-  // Free new user task: visible only while the account is under 3 days old.
+  // Free new user task: amount and window come from platform_settings.
   const profileQuery = useProfile(userId);
   const newTaskClaims = useNewUserTaskClaims(userId);
+  const taskSettings = usePlatformSettings([
+    "new_user_task_amount",
+    "new_user_task_days",
+  ]);
+  const taskSettingNumber = (key: string, fallback: number) => {
+    const value = Number(taskSettings.data?.[key]);
+    return Number.isFinite(value) && value > 0 ? Math.floor(value) : fallback;
+  };
+  const taskAmount = taskSettingNumber(
+    "new_user_task_amount",
+    NEW_USER_TASK_AMOUNT,
+  );
+  const taskDays = taskSettingNumber("new_user_task_days", NEW_USER_TASK_DAYS);
   const freeTask = newUserTaskState(
     (newTaskClaims.data ?? []).map((row) => ({ date: row.claim_date })),
     profileQuery.data?.created_at ?? null,
+    { amount: taskAmount, days: taskDays },
   );
   const [claimingTask, setClaimingTask] = useState(false);
 
@@ -280,11 +295,11 @@ function Page() {
           });
       } else if (/expired/i.test(message)) {
         toast.error("Free task expired", {
-          description: "The free task only covers an account's first 3 days.",
+          description: `The free task only covers an account's first ${taskDays} days.`,
         });
       } else if (/all days claimed/i.test(message)) {
-        toast("All 3 days claimed", {
-          description: "You've received the full 120 ETB.",
+        toast(`All ${taskDays} days claimed`, {
+          description: `You've received the full ${etb(taskAmount * taskDays)}.`,
         });
       } else if (/phone number/i.test(message)) {
         toast.error("Phone number required", {
@@ -377,9 +392,8 @@ function Page() {
               <div className="min-w-0 flex-1">
                 <p className="font-bold">Free daily task</p>
                 <p className="text-xs text-muted-foreground">
-                  Day {freeTask.day} of {NEW_USER_TASK_DAYS} ·{" "}
-                  {etb(NEW_USER_TASK_AMOUNT)} per day · up to{" "}
-                  {etb(NEW_USER_TASK_AMOUNT * NEW_USER_TASK_DAYS)} total
+                  Day {freeTask.day} of {taskDays} · {etb(taskAmount)} per day ·
+                  up to {etb(taskAmount * taskDays)} total
                 </p>
               </div>
               <span className="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-[11px] font-bold text-primary">

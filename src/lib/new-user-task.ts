@@ -6,10 +6,10 @@ import { todayKey } from "./daily-income";
 export const NEW_USER_TASK_AMOUNT = 40;
 export const NEW_USER_TASK_DAYS = 3;
 /** wallet_ledger reference_id sentinel so these claims are exactly countable. */
-export const NEW_USER_TASK_REFERENCE =
-  "f0000000-0000-4000-8000-000000000007";
+export const NEW_USER_TASK_REFERENCE = "f0000000-0000-4000-8000-000000000007";
 
 export type NewUserTaskClaim = { date: string | null };
+export type NewUserTaskRules = { amount: number; days: number };
 
 export type NewUserTaskState = {
   /** The card renders only while the account is inside its 3-day window. */
@@ -22,24 +22,44 @@ export type NewUserTaskState = {
   claimable: boolean;
 };
 
-const WINDOW_MS = NEW_USER_TASK_DAYS * 24 * 60 * 60 * 1000;
+const positiveRule = (value: number | undefined, fallback: number) =>
+  Number.isFinite(value) && Number(value) > 0
+    ? Math.floor(Number(value))
+    : fallback;
+
+const rulesFrom = (
+  value: Partial<NewUserTaskRules> | Date | undefined,
+): NewUserTaskRules => ({
+  amount: positiveRule(
+    value instanceof Date ? undefined : value?.amount,
+    NEW_USER_TASK_AMOUNT,
+  ),
+  days: positiveRule(
+    value instanceof Date ? undefined : value?.days,
+    NEW_USER_TASK_DAYS,
+  ),
+});
 
 export const newUserTaskState = (
   claims: NewUserTaskClaim[],
   createdAt: string | null | undefined,
-  now: Date = new Date(),
+  rulesOrNow: Partial<NewUserTaskRules> | Date = {},
+  maybeNow: Date = new Date(),
 ): NewUserTaskState => {
+  const rules = rulesFrom(rulesOrNow);
+  const now = rulesOrNow instanceof Date ? rulesOrNow : maybeNow;
+  const windowMs = rules.days * 24 * 60 * 60 * 1000;
   const createdMs = createdAt ? Date.parse(createdAt) : NaN;
   const inWindow =
-    Number.isFinite(createdMs) && now.getTime() < createdMs + WINDOW_MS;
+    Number.isFinite(createdMs) && now.getTime() < createdMs + windowMs;
 
   const used = claims.length;
   const claimedToday = claims.some((c) => c.date === todayKey(now));
-  const daysLeft = Math.max(0, NEW_USER_TASK_DAYS - used);
+  const daysLeft = Math.max(0, rules.days - used);
 
   return {
     visible: inWindow,
-    day: Math.min(used + 1, NEW_USER_TASK_DAYS),
+    day: Math.min(used + 1, rules.days),
     daysLeft,
     claimedToday,
     claimable: inWindow && !claimedToday && daysLeft > 0,

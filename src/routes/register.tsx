@@ -4,23 +4,36 @@ import { toast } from "sonner";
 import { normalizeEthiopianPhone } from "@/lib/phone";
 import { AuthLayout, PasswordField, PhoneField } from "@/components/cas/AuthUi";
 import { supabase, phoneToEmail } from "@/lib/supabase";
-import { queueWelcome } from "@/lib/welcome";
 
 export const Route = createFileRoute("/register")({
-  validateSearch: (s: Record<string, unknown>) => ({ ref: typeof s["ref"] === "string" ? s["ref"] : undefined }),
+  validateSearch: (s: Record<string, unknown>) => ({
+    ref: typeof s["ref"] === "string" ? s["ref"] : undefined,
+  }),
   head: () => ({
     meta: [
       { title: "Join CAS" },
-      { name: "description", content: "Create your CAS account with just your phone number. An invitation link is optional." },
+      {
+        name: "description",
+        content:
+          "Create your CAS account with just your phone number. An invitation link is optional.",
+      },
       { property: "og:title", content: "Join CAS" },
-      { property: "og:description", content: "Create your CAS account with just your phone number. An invitation link is optional." },
+      {
+        property: "og:description",
+        content:
+          "Create your CAS account with just your phone number. An invitation link is optional.",
+      },
     ],
   }),
   component: Page,
 });
 
 /** Invitation codes are member IDs: uppercase letters and digits only. */
-const normalizeInviteCode = (value: string) => value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+const normalizeInviteCode = (value: string) =>
+  value
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "");
 
 type InviteStatus = "idle" | "checking" | "valid" | "invalid" | "unavailable";
 
@@ -31,8 +44,12 @@ function Page() {
   const [err, setErr] = useState<Record<string, string | undefined>>({});
 
   // Invitation code: shown as a normal form field, pre-filled from ?ref=CODE.
-  const [inviteInput, setInviteInput] = useState(() => (ref ? normalizeInviteCode(ref) : ""));
-  const [inviteStatus, setInviteStatus] = useState<InviteStatus>(ref ? "checking" : "idle");
+  const [inviteInput, setInviteInput] = useState(() =>
+    ref ? normalizeInviteCode(ref) : "",
+  );
+  const [inviteStatus, setInviteStatus] = useState<InviteStatus>(
+    ref ? "checking" : "idle",
+  );
   const [inviteVerified, setInviteVerified] = useState<string | null>(null);
   // Guards against an older in-flight check overwriting a newer result.
   const inviteRequest = useRef(0);
@@ -55,7 +72,9 @@ function Page() {
     }
 
     setInviteStatus("checking");
-    const { data, error } = await supabase.rpc("referral_code_exists", { p_code: code });
+    const { data, error } = await supabase.rpc("referral_code_exists", {
+      p_code: code,
+    });
 
     if (requestId !== inviteRequest.current) return false;
 
@@ -82,15 +101,17 @@ function Page() {
   useEffect(() => {
     if (ref) void verifyInvite(ref);
     // Only run for the initial link; manual edits are validated on demand.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ref]);
 
-  const up = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
+  const up = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setF({ ...f, [k]: e.target.value });
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const next = {
-      phone: normalizeEthiopianPhone(f.phone) ? undefined : "Enter a valid Ethiopian number",
+      phone: normalizeEthiopianPhone(f.phone)
+        ? undefined
+        : "Enter a valid Ethiopian number",
       pw: f.pw.length >= 8 ? undefined : "At least 8 characters",
       pw2: f.pw === f.pw2 ? undefined : "Passwords do not match",
     };
@@ -109,22 +130,30 @@ function Page() {
         referralCode = normalizeInviteCode(inviteInput);
       } else {
         toast.error("Invalid invitation code", {
-          description: "That code does not belong to a registered member, so it was not applied.",
+          description:
+            "That code does not belong to a registered member, so it was not applied.",
         });
       }
     }
 
-    // One ID for the auth metadata, the profile row and the welcome modal.
+    // One ID for the auth metadata and the profile row.
     const generatedMemberId = `CAS-${Math.floor(100000 + Math.random() * 900000)}`;
 
     const { data, error } = await supabase.auth.signUp({
       email: phoneToEmail(phone),
       password: f.pw,
-      options: { data: { phone, member_id: generatedMemberId, referral_code: referralCode } },
+      options: {
+        data: {
+          phone,
+          member_id: generatedMemberId,
+          referral_code: referralCode,
+        },
+      },
     });
 
     if (error) {
-      const alreadyRegistered = /already registered|already exists|duplicate/i.test(error.message);
+      const alreadyRegistered =
+        /already registered|already exists|duplicate/i.test(error.message);
       setErr({
         phone: alreadyRegistered
           ? "This mobile number is already registered — please log in instead."
@@ -136,21 +165,18 @@ function Page() {
 
     if (data.user) {
       const signedIn = Boolean(data.session);
-      let credited = false;
 
       // handle_new_user() owns the profile row using the auth metadata above.
       // The welcome bonus RPC stays in place but sleeps (returns 0) unless an
       // admin enables it — see DISABLE_REGISTRATION_BONUS.sql.
       if (signedIn) {
-        const { data: bonus, error: bonusError } = await supabase.rpc("claim_registration_bonus");
-        credited = !bonusError && Number(bonus ?? 0) > 0;
+        await supabase.rpc("claim_registration_bonus");
       }
 
-      // The root layout owns the announcement and shows it on the homepage.
-      queueWelcome({ credited, memberId: generatedMemberId, signedIn });
-
       if (!signedIn) {
-        toast.success("Account created", { description: "Log in to continue." });
+        toast.success("Account created", {
+          description: "Log in to continue.",
+        });
         navigate({ to: "/login" });
       }
     }
@@ -159,13 +185,25 @@ function Page() {
   const inviteMessage = (() => {
     switch (inviteStatus) {
       case "checking":
-        return { tone: "text-muted-foreground", text: "Checking invitation code…" };
+        return {
+          tone: "text-muted-foreground",
+          text: "Checking invitation code…",
+        };
       case "valid":
-        return { tone: "text-success", text: `Invitation applied: ${inviteVerified ?? ""}` };
+        return {
+          tone: "text-success",
+          text: `Invitation applied: ${inviteVerified ?? ""}`,
+        };
       case "invalid":
-        return { tone: "text-destructive", text: "Invalid invitation code — it will not be applied." };
+        return {
+          tone: "text-destructive",
+          text: "Invalid invitation code — it will not be applied.",
+        };
       case "unavailable":
-        return { tone: "text-muted-foreground", text: "Could not verify this code right now — it will not be applied." };
+        return {
+          tone: "text-muted-foreground",
+          text: "Could not verify this code right now — it will not be applied.",
+        };
       default:
         return null;
     }
@@ -174,13 +212,33 @@ function Page() {
   return (
     <AuthLayout title="Join CAS" subtitle="Just your phone and a password.">
       <form onSubmit={submit} className="space-y-3">
-        <PhoneField inputMode="tel" placeholder="Enter your mobile number" value={f.phone} onChange={up("phone")} error={err["phone"]} />
-        <PasswordField label="Password" placeholder="Min. 8 characters" value={f.pw} onChange={up("pw")} error={err["pw"]} />
-        <PasswordField label="Confirm Password" value={f.pw2} onChange={up("pw2")} error={err["pw2"]} />
+        <PhoneField
+          inputMode="tel"
+          placeholder="Enter your mobile number"
+          value={f.phone}
+          onChange={up("phone")}
+          error={err["phone"]}
+        />
+        <PasswordField
+          label="Password"
+          placeholder="Min. 8 characters"
+          value={f.pw}
+          onChange={up("pw")}
+          error={err["pw"]}
+        />
+        <PasswordField
+          label="Confirm Password"
+          value={f.pw2}
+          onChange={up("pw2")}
+          error={err["pw2"]}
+        />
 
         {/* Invitation code: always a visible field, pre-filled from ?ref=CODE. */}
         <div className="mt-3">
-          <label htmlFor="invite-code" className="text-xs font-semibold text-muted-foreground">
+          <label
+            htmlFor="invite-code"
+            className="text-xs font-semibold text-muted-foreground"
+          >
             Invitation code (optional)
           </label>
           <div className="mt-1 flex items-center gap-2">
@@ -214,14 +272,25 @@ function Page() {
             </button>
           </div>
           {inviteMessage && (
-            <p id="invite-code-status" role="status" className={`mt-2 text-xs font-semibold ${inviteMessage.tone}`}>
+            <p
+              id="invite-code-status"
+              role="status"
+              className={`mt-2 text-xs font-semibold ${inviteMessage.tone}`}
+            >
               {inviteMessage.text}
             </p>
           )}
         </div>
 
-        <button className="press !mt-5 w-full rounded-2xl bg-accent py-4 font-extrabold text-accent-foreground">Create account</button>
-        <p className="text-center text-sm">Have an account? <Link to="/login" className="font-semibold text-accent">Log in</Link></p>
+        <button className="press !mt-5 w-full rounded-2xl bg-accent py-4 font-extrabold text-accent-foreground">
+          Create account
+        </button>
+        <p className="text-center text-sm">
+          Have an account?{" "}
+          <Link to="/login" className="font-semibold text-accent">
+            Log in
+          </Link>
+        </p>
       </form>
     </AuthLayout>
   );

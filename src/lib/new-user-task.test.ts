@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   NEW_USER_TASK_AMOUNT,
@@ -14,10 +15,52 @@ const createdAgo = (hours: number) =>
 const claim = (date: string | null) => ({ date });
 
 describe("free new user task", () => {
+  it("ships standalone SQL with its own column and phone gate", () => {
+    const sql = readFileSync("NEW_USER_FREE_TASK.sql", "utf8");
+    expect(sql).toMatch(/add column if not exists claim_date date/i);
+    expect(sql).toMatch(
+      /create or replace function public\.normalized_ethiopian_phone/i,
+    );
+    expect(sql).toMatch(
+      /create or replace function public\.has_valid_deposit_phone/i,
+    );
+  });
+
   it("pays 40 ETB per day for 3 days — 120 ETB total", () => {
     expect(NEW_USER_TASK_AMOUNT).toBe(40);
     expect(NEW_USER_TASK_DAYS).toBe(3);
     expect(NEW_USER_TASK_AMOUNT * NEW_USER_TASK_DAYS).toBe(120);
+  });
+
+  it("honours admin-edited amount and days from platform_settings", () => {
+    const state = newUserTaskState(
+      [],
+      createdAgo(1),
+      { amount: 50, days: 5 },
+      NOW,
+    );
+    expect(state).toMatchObject({
+      visible: true,
+      day: 1,
+      daysLeft: 5,
+      claimable: true,
+    });
+
+    const expired = newUserTaskState(
+      [],
+      createdAgo(4 * 24),
+      { amount: 50, days: 5 },
+      NOW,
+    );
+    expect(expired.visible).toBe(true);
+
+    const outside = newUserTaskState(
+      [],
+      createdAgo(6 * 24),
+      { amount: 50, days: 5 },
+      NOW,
+    );
+    expect(outside.visible).toBe(false);
   });
 
   it("uses a fixed ledger reference so claims are countable", () => {

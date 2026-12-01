@@ -26,6 +26,52 @@ values
 -- Seed only: do not reset admin-edited values on re-run.
 on conflict (key) do nothing;
 
+-- Standalone: other feature files add this column, but this file must work on
+-- its own. claim_date is stored in EAT by the claim function below.
+alter table public.wallet_ledger
+  add column if not exists claim_date date;
+
+-- Phone gate helpers, mirrored from PHONE_GUARD.sql so this file is standalone.
+create or replace function public.normalized_ethiopian_phone(p_phone text)
+returns text
+language plpgsql
+immutable
+security definer
+set search_path = public
+as $task_phone$
+declare
+  v_phone text := regexp_replace(btrim(coalesce(p_phone, '')), '[^0-9+]', '', 'g');
+begin
+  if v_phone ~ '^\+251[79][0-9]{8}$' then
+    return v_phone;
+  elsif v_phone ~ '^251[79][0-9]{8}$' then
+    return '+' || v_phone;
+  elsif v_phone ~ '^0[79][0-9]{8}$' then
+    return '+251' || substring(v_phone from 2);
+  end if;
+  return null;
+end;
+$task_phone$;
+
+create or replace function public.has_valid_deposit_phone(p_user_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $task_phone$
+  select coalesce((
+    select public.normalized_ethiopian_phone(p.phone) is not null
+    from public.profiles p
+    where p.id = p_user_id
+  ), false);
+$task_phone$;
+
+revoke all on function public.normalized_ethiopian_phone(text) from public;
+grant execute on function public.normalized_ethiopian_phone(text) to authenticated;
+revoke all on function public.has_valid_deposit_phone(uuid) from public;
+grant execute on function public.has_valid_deposit_phone(uuid) to authenticated;
+
 -- Fixed reference_id used by both this SQL and src/lib/new-user-task.ts so
 -- these claims are exactly countable and one-per-day is enforced.
 -- One claim per user per EAT day (backstop against double taps).
@@ -40,7 +86,7 @@ returns numeric
 language plpgsql
 security definer
 set search_path = public
-as $$
+as $task$
 declare
   v_user_id uuid := auth.uid();
   v_reference uuid := 'f0000000-0000-4000-8000-000000000007';
@@ -110,7 +156,7 @@ begin
 
   return v_amount;
 end;
-$$;
+$task$;
 
 revoke all on function public.claim_new_user_task() from public;
 grant execute on function public.claim_new_user_task() to authenticated;

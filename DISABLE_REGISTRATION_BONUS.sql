@@ -35,7 +35,7 @@ begin
   if v_phone ~ '^\+251[79][0-9]{8}$' then
     return v_phone;
   elsif v_phone ~ '^251[79][0-9]{8}$' then
-    return '+251' || substring(v_phone from 2);
+    return '+' || v_phone;
   elsif v_phone ~ '^0[79][0-9]{8}$' then
     return '+251' || substring(v_phone from 2);
   end if;

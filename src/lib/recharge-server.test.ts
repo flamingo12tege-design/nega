@@ -122,6 +122,39 @@ describe("submitVerifiedRecharge", () => {
     expect(mocks.insertLog).not.toHaveBeenCalled();
   });
 
+  it("requires a screenshot for reference-only deposits when auto-approval is paused", async () => {
+    mocks.getSettings.mockResolvedValue({
+      data: [{ key: "auto_approve_deposits", value: "false" }],
+      error: null,
+    });
+    mocks.isLinksEnabled.mockReturnValue(true);
+    mocks.verifyByReference.mockResolvedValue({
+      ok: true,
+      approved: true,
+      transient: false,
+      verifiedRef: "TXN-PAUSED",
+      verifiedAmount: 1300,
+    });
+
+    const result = await submitVerifiedRecharge({
+      data: {
+        accessToken: "access-token",
+        amount: 1300,
+        transactionRef: "TXN-PAUSED",
+        proofPath: null,
+        method: "CBE",
+      },
+    });
+
+    expect(result).toMatchObject({
+      ok: false,
+      outcome: "error",
+      code: "MISSING_PROOF",
+    });
+    expect(mocks.verifyByReference).not.toHaveBeenCalled();
+    expect(mocks.insertLedger).not.toHaveBeenCalled();
+  });
+
   it("accepts a screenshot-only recharge and stores the proof path", async () => {
     const result = await submitVerifiedRecharge({
       data: {
@@ -156,7 +189,17 @@ describe("submitVerifiedRecharge", () => {
       error: null,
     });
     mocks.isLinksEnabled.mockReturnValue(true);
+    mocks.downloadProof.mockResolvedValue({
+      data: { arrayBuffer: async () => new ArrayBuffer(8) },
+      error: null,
+    });
     mocks.verifyByReference.mockResolvedValue({
+      ok: false,
+      approved: false,
+      transient: true,
+      code: "NOT_CALLED",
+    });
+    mocks.verifyByImage.mockResolvedValue({
       ok: true,
       approved: true,
       transient: false,
@@ -169,13 +212,13 @@ describe("submitVerifiedRecharge", () => {
         accessToken: "access-token",
         amount: 1300,
         transactionRef: "TXN-1",
-        proofPath: null,
+        proofPath: "user-1/receipt.webp",
         method: "CBE",
       },
     });
 
     expect(
-      mocks.verifyByReference.mock.calls.length,
+      mocks.verifyByImage.mock.calls.length,
       `verify calls; result=${JSON.stringify(result)}`,
     ).toBe(1);
     expect(result).toMatchObject({
