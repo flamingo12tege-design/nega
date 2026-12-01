@@ -95,7 +95,7 @@ export function FreeTaskGiftIcon({ className }: IconProps) {
   );
 }
 
-/** White wallet with a gold flap and orange plus badge — home Recharge tile. */
+/** Matching wallet icon for the navy Recharge action: orange incoming arrow. */
 export function RechargeTileIcon({ className }: IconProps) {
   return (
     <svg
@@ -104,29 +104,30 @@ export function RechargeTileIcon({ className }: IconProps) {
       fill="none"
       aria-hidden="true"
     >
-      <rect x="5" y="14" width="30" height="23" rx="5" fill="#FFFFFF" />
-      <path d="M11 9h20a5 5 0 0 1 5 5v3H6v-3a5 5 0 0 1 5-5Z" fill="#F5BE45" />
-      <path d="M6 16h30" stroke="#E6EAF2" strokeWidth="1.5" />
-      <rect x="9" y="27" width="10" height="3" rx="1.5" fill="#D7DEEA" />
+      <rect x="5" y="13" width="31" height="25" rx="6" fill="#FFFFFF" />
+      <path d="M11 8h19a6 6 0 0 1 6 6v3H5v-3a6 6 0 0 1 6-6Z" fill="#FFC46B" />
+      <path d="M5 18h31" stroke="#E7ECF2" strokeWidth="1.6" />
+      <rect x="9" y="27" width="12" height="3.2" rx="1.6" fill="#D7DEEA" />
       <circle
-        cx="35"
-        cy="34"
+        cx="36"
+        cy="35"
         r="9"
-        fill="#F7930B"
+        fill="#FF9418"
         stroke="#FFFFFF"
-        strokeWidth="2"
+        strokeWidth="2.2"
       />
       <path
-        d="M35 30v8M31 34h8"
+        d="M36 30v10M32 36l4 4 4-4"
         stroke="#FFFFFF"
-        strokeWidth="2.5"
+        strokeWidth="2.6"
         strokeLinecap="round"
+        strokeLinejoin="round"
       />
     </svg>
   );
 }
 
-/** Navy card with a dollar sign and orange up-arrow badge — home Withdraw tile. */
+/** Matching wallet icon for the orange Withdraw action: orange outgoing arrow. */
 export function WithdrawTileIcon({ className }: IconProps) {
   return (
     <svg
@@ -135,31 +136,15 @@ export function WithdrawTileIcon({ className }: IconProps) {
       fill="none"
       aria-hidden="true"
     >
-      <rect x="5" y="14" width="30" height="23" rx="5" fill="#132C4B" />
-      <path d="M11 9h20a5 5 0 0 1 5 5v3H6v-3a5 5 0 0 1 5-5Z" fill="#F5BE45" />
-      <path d="M6 16h30" stroke="#1E3C61" strokeWidth="1.5" />
-      <text
-        x="20"
-        y="30"
-        textAnchor="middle"
-        fontSize="13"
-        fontWeight="800"
-        fill="#FFFFFF"
-      >
-        $
-      </text>
-      <circle
-        cx="35"
-        cy="34"
-        r="9"
-        fill="#F7930B"
-        stroke="#FFFFFF"
-        strokeWidth="2"
-      />
+      <rect x="5" y="13" width="31" height="25" rx="6" fill="#102B4C" />
+      <path d="M11 8h19a6 6 0 0 1 6 6v3H5v-3a6 6 0 0 1 6-6Z" fill="#FFC46B" />
+      <path d="M5 18h31" stroke="#1E3C61" strokeWidth="1.6" />
+      <rect x="9" y="27" width="12" height="3.2" rx="1.6" fill="#3B5A7D" />
+      <circle cx="36" cy="35" r="9" fill="#FFFFFF" />
       <path
-        d="M35 38v-8M31 34l4-4 4 4"
-        stroke="#FFFFFF"
-        strokeWidth="2.5"
+        d="M36 40V30M32 34l4-4 4 4"
+        stroke="#FF9418"
+        strokeWidth="2.6"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
