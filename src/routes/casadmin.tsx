@@ -548,6 +548,13 @@ function Page({
   const lockedIds = useStore((s) => s.lockedIds);
   const news = useStore((s) => s.news);
   const [members, setMembers] = useState<AdminUser[]>([]);
+  const [txTab, setTxTab] = useState<
+    | "deposits"
+    | "verification"
+    | "deposit-history"
+    | "withdrawals"
+    | "withdrawal-history"
+  >("deposits");
   const { recruitmentBonus, dailyCommission: teamCommission } = useReferral();
   const [bonus, setBonus] = useState({
     recruit: referral.recruitmentBonusPercent,
@@ -2615,515 +2622,596 @@ function Page({
                 </div>
               </div>
 
-              <div className="rounded-2xl bg-card p-4 shadow-card">
-                <div className="flex items-center justify-between gap-3 px-4 py-3">
-                  <div>
-                    <p className="font-bold text-primary">Pending deposits</p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Unverified deposits stay pending until an admin approves
-                      them.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void loadPendingRecharges();
-                      void loadLedgerHistory();
-                    }}
-                    className="rounded-lg bg-secondary px-3 py-2 text-xs font-bold"
-                  >
-                    Refresh
-                  </button>
-                </div>
-                <div className="mt-3 divide-y">
-                  {pendingRecharges.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center py-8 text-center">
-                      <Clock3 className="h-8 w-8 text-muted-foreground/50 mb-2" />
-                      <p className="text-sm text-muted-foreground">
-                        No deposits awaiting approval.
+              {/* Sub-tab navigation */}
+              <div className="mt-4 flex flex-wrap gap-1 px-4">
+                <button
+                  type="button"
+                  onClick={() => setTxTab("deposits")}
+                  className={`px-3 py-2 rounded-xl text-sm font-semibold transition-colors ${
+                    txTab === "deposits"
+                      ? "bg-primary text-white"
+                      : "bg-secondary text-muted-foreground hover:bg-secondary/50"
+                  }`}
+                >
+                  Deposits
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTxTab("verification")}
+                  className={`px-3 py-2 rounded-xl text-sm font-semibold transition-colors ${
+                    txTab === "verification"
+                      ? "bg-primary text-white"
+                      : "bg-secondary text-muted-foreground hover:bg-secondary/50"
+                  }`}
+                >
+                  Verification
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTxTab("deposit-history")}
+                  className={`px-3 py-2 rounded-xl text-sm font-semibold transition-colors ${
+                    txTab === "deposit-history"
+                      ? "bg-primary text-white"
+                      : "bg-secondary text-muted-foreground hover:bg-secondary/50"
+                  }`}
+                >
+                  Deposit History
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTxTab("withdrawals")}
+                  className={`px-3 py-2 rounded-xl text-sm font-semibold transition-colors ${
+                    txTab === "withdrawals"
+                      ? "bg-primary text-white"
+                      : "bg-secondary text-muted-foreground hover:bg-secondary/50"
+                  }`}
+                >
+                  Pending Withdrawals
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTxTab("withdrawal-history")}
+                  className={`px-3 py-2 rounded-xl text-sm font-semibold transition-colors ${
+                    txTab === "withdrawal-history"
+                      ? "bg-primary text-white"
+                      : "bg-secondary text-muted-foreground hover:bg-secondary/50"
+                  }`}
+                >
+                  Withdrawal History
+                </button>
+              </div>
+
+              {txTab === "deposits" && (
+                <div className="rounded-2xl bg-card p-4 shadow-card">
+                  <div className="flex items-center justify-between gap-3 px-4 py-3">
+                    <div>
+                      <p className="font-bold text-primary">Pending deposits</p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Unverified deposits stay pending until an admin approves
+                        them.
                       </p>
                     </div>
-                  ) : (
-                    pendingRecharges.map((row) => (
-                      <div
-                        key={row.id}
-                        className="group flex items-start justify-between gap-4 px-4 py-3.5 rounded-xl border border-transparent hover:border-border transition-colors"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2 mb-1">
-                            <span className="text-lg font-bold text-primary">
-                              {etb(row.amount)}
-                            </span>
-                            {!hasValidPhone(row.phone) && (
-                              <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-bold text-destructive">
-                                No phone
-                              </span>
-                            )}
-                          </div>
-                          <p className="truncate text-xs text-muted-foreground leading-snug">
-                            <span className="font-semibold">
-                              Member {row.member_id || row.user_id}
-                            </span>
-                            {" · "}
-                            {row.transaction_ref || "No transaction reference"}
-                            {" · "}
-                            {fmtDate(row.created_at)}
-                          </p>
-                          {row.proof_url && (
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                const { data } = await supabase.storage
-                                  .from("recharge-proofs")
-                                  .createSignedUrl(row.proof_url!, 300);
-                                if (data?.signedUrl)
-                                  setProofPreview({
-                                    id: row.id,
-                                    url: data.signedUrl,
-                                  });
-                              }}
-                              className="mt-2 text-xs font-bold text-accent hover:underline"
-                            >
-                              View screenshot
-                            </button>
-                          )}
-                        </div>
-                        <div className="flex gap-2">
-                          <button
-                            type="button"
-                            disabled={!hasValidPhone(row.phone)}
-                            onClick={() => void approveRecharge(row.id)}
-                            className="rounded-xl bg-success px-3 py-2 text-sm font-bold text-success-foreground disabled:bg-muted disabled:text-muted-foreground disabled:cursor-not-allowed"
-                          >
-                            Approve
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void rejectRecharge(row.id)}
-                            className="rounded-xl bg-secondary px-3 py-2 text-sm font-bold text-destructive"
-                          >
-                            Reject
-                          </button>
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-
-              <div className="rounded-2xl bg-card p-4 shadow-card">
-                <div className="flex items-center justify-between gap-3 px-4 py-3">
-                  <div>
-                    <p className="font-bold text-primary">
-                      Failed deposit verifications
-                    </p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Rejected or unverifiable CBE payments. Rejected attempts
-                      are logged here but never added to pending deposits.
-                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void loadPendingRecharges();
+                        void loadLedgerHistory();
+                      }}
+                      className="rounded-lg bg-secondary px-3 py-2 text-xs font-bold"
+                    >
+                      Refresh
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => void loadVerificationLogs()}
-                    className="rounded-lg bg-secondary px-3 py-2 text-xs font-bold"
-                  >
-                    Refresh
-                  </button>
-                </div>
-                <div className="mt-3 divide-y">
-                  {verificationLogs.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center py-8 text-center">
-                      <X className="h-8 w-8 text-muted-foreground/50 mb-2" />
-                      <p className="text-sm text-muted-foreground">
-                        No failed deposit verifications logged.
-                      </p>
-                    </div>
-                  ) : (
-                    verificationLogs.map((row) => (
-                      <div
-                        key={row.id}
-                        className="group flex items-start justify-between gap-4 px-4 py-3.5 rounded-xl border border-transparent hover:border-border transition-colors"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2 mb-1">
-                            <span className="text-lg font-bold text-primary">
-                              {etb(row.amount)}
-                            </span>
-                            <span
-                              className={
-                                row.outcome === "rejected"
-                                  ? "rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-bold text-destructive"
-                                  : "rounded-full bg-warning/20 px-2 py-0.5 text-[10px] font-bold text-primary"
-                              }
-                            >
-                              {row.outcome === "rejected"
-                                ? "Rejected"
-                                : "Manual review"}
-                            </span>
-                          </div>
-                          <p className="truncate text-xs text-muted-foreground leading-snug">
-                            <span className="font-semibold">
-                              Member {row.member_id || row.user_id}
-                            </span>
-                            {" · "}
-                            {row.transaction_ref || "No transaction reference"}
-                            {" · "}
-                            {fmtDate(row.created_at)}
-                          </p>
-                          {row.reason && (
-                            <p className="mt-2 text-xs text-muted-foreground">
-                              {row.reason}
-                            </p>
-                          )}
-                          {row.proof_url && (
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                const { data } = await supabase.storage
-                                  .from("recharge-proofs")
-                                  .createSignedUrl(row.proof_url!, 300);
-                                if (data?.signedUrl)
-                                  setProofPreview({
-                                    id: row.id,
-                                    url: data.signedUrl,
-                                  });
-                              }}
-                              className="mt-2 text-xs font-bold text-accent hover:underline"
-                            >
-                              View screenshot
-                            </button>
-                          )}
-                        </div>
+                  <div className="mt-3 divide-y">
+                    {pendingRecharges.length === 0 ? (
+                      <div className="flex flex-col items-center justify-center py-8 text-center">
+                        <Clock3 className="h-8 w-8 text-muted-foreground/50 mb-2" />
+                        <p className="text-sm text-muted-foreground">
+                          No deposits awaiting approval.
+                        </p>
                       </div>
-                    ))
-                  )}
-                </div>
-              </div>
-
-              <div className="rounded-2xl bg-card p-4 shadow-card">
-                <div className="flex items-center justify-between gap-3 px-4 py-3">
-                  <div>
-                    <p className="font-bold text-primary">Deposit history</p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Completed and rejected deposits with reference, method and
-                      approval source — separate from withdrawals.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => void loadLedgerHistory()}
-                    className="rounded-lg bg-secondary px-3 py-2 text-xs font-bold"
-                  >
-                    Refresh
-                  </button>
-                </div>
-                <div className="mt-3 divide-y">
-                  {depositHistory.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center py-8 text-center">
-                      <ReceiptText className="h-8 w-8 text-muted-foreground/50 mb-2" />
-                      <p className="text-sm text-muted-foreground">
-                        No deposits recorded yet.
-                      </p>
-                    </div>
-                  ) : (
-                    depositHistory.map((row) => (
-                      <div
-                        key={row.id}
-                        className="group flex items-start justify-between gap-4 px-4 py-3.5 rounded-xl border border-transparent hover:border-border transition-colors"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2 mb-1">
-                            <span className="text-lg font-bold text-primary">
-                              {etb(Math.abs(row.amount))}
-                            </span>
-                            <span
-                              className={
-                                row.status === "completed"
-                                  ? "rounded-full bg-success/15 px-2 py-0.5 text-[10px] font-bold text-success"
-                                  : "rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-bold text-destructive"
-                              }
-                            >
-                              {row.status === "completed"
-                                ? "Completed"
-                                : "Rejected"}
-                            </span>
-                            {row.approvalSource === "api" && (
-                              <span className="rounded-full bg-success/15 px-2 py-0.5 text-[10px] font-bold text-success">
-                                API approved
-                              </span>
-                            )}
-                            {row.approvalSource === "admin" && (
-                              <span className="rounded-full bg-tint-violet px-2 py-0.5 text-[10px] font-bold text-primary">
-                                Admin approved
-                              </span>
-                            )}
-                          </div>
-                          <p className="truncate text-xs text-muted-foreground leading-snug">
-                            <span className="font-semibold">
-                              {row.transaction_ref
-                                ? `Ref ${row.transaction_ref}`
-                                : "No transaction reference"}
-                            </span>
-                            {row.description ? ` · ${row.description}` : ""}
-                          </p>
-                          <p className="truncate text-xs text-muted-foreground">
-                            Member {row.member_id || row.user_id} ·{" "}
-                            {fmtDate(row.created_at)}
-                          </p>
-                          {row.proof_url && (
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                const { data } = await supabase.storage
-                                  .from("recharge-proofs")
-                                  .createSignedUrl(row.proof_url!, 300);
-                                if (data?.signedUrl)
-                                  setProofPreview({
-                                    id: row.id,
-                                    url: data.signedUrl,
-                                  });
-                              }}
-                              className="mt-2 text-xs font-bold text-accent hover:underline"
-                            >
-                              View screenshot
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-
-              <div className="mt-6 flex items-center gap-3">
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-tint-violet text-primary">
-                  <ArrowUpRight className="h-5 w-5" />
-                </span>
-                <div>
-                  <p className="font-bold">Withdrawals</p>
-                  <p className="text-xs text-muted-foreground">
-                    Pending requests and completed payouts.
-                  </p>
-                </div>
-              </div>
-
-              <div className={card}>
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <p className="font-bold">Pending withdrawals</p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Approve withdrawals only after verifying bank details.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void loadPendingWithdrawals();
-                      void loadLedgerHistory();
-                    }}
-                    className="rounded-lg bg-secondary px-3 py-2 text-xs font-bold"
-                  >
-                    Refresh
-                  </button>
-                </div>
-                <div className="mt-3 divide-y">
-                  {pendingWithdrawals.length === 0 ? (
-                    <p className="py-3 text-sm text-muted-foreground">
-                      No withdrawals awaiting approval.
-                    </p>
-                  ) : (
-                    pendingWithdrawals.map((row) => {
-                      const requestedAccount = withdrawalAccount(
-                        row.description,
-                      );
-                      const savedAccount = String(
-                        row.payout_account ?? "",
-                      ).replace(/\D/g, "");
-                      const accountMatches = Boolean(
-                        requestedAccount &&
-                        savedAccount &&
-                        requestedAccount === savedAccount,
-                      );
-                      const identityMissing = !row.member_id && !row.phone;
-                      const canApprove = Boolean(
-                        row.member_id &&
-                        row.phone &&
-                        requestedAccount &&
-                        accountMatches,
-                      );
-                      const approveHint = identityMissing
-                        ? "No profile identity found for this member"
-                        : !requestedAccount || !savedAccount
-                          ? "Bank account is missing from the request or profile"
-                          : !accountMatches
-                            ? "Requested account does not match the saved profile"
-                            : "";
-                      return (
+                    ) : (
+                      pendingRecharges.map((row) => (
                         <div
                           key={row.id}
-                          className="rounded-2xl border border-border bg-surface p-3"
+                          className="group flex items-start justify-between gap-4 px-4 py-3.5 rounded-xl border border-transparent hover:border-border transition-colors"
                         >
-                          <div className="flex flex-wrap items-start justify-between gap-3">
-                            <div className="min-w-0 flex-1">
-                              <p className="font-bold">
-                                {etb(Math.abs(row.amount))}{" "}
-                                <span className="text-xs font-semibold text-muted-foreground">
-                                  · Pay {etb(withdrawalPayout(row.amount))}
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2 mb-1">
+                              <span className="text-lg font-bold text-primary">
+                                {etb(row.amount)}
+                              </span>
+                              {!hasValidPhone(row.phone) && (
+                                <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-bold text-destructive">
+                                  No phone
                                 </span>
-                              </p>
-                              <p className="mt-1 break-words text-xs text-muted-foreground">
-                                {fmtDate(row.created_at)} ·{" "}
-                                {row.description || "Withdrawal request"}
-                              </p>
+                              )}
                             </div>
-                            <div className="flex gap-2">
-                              <button
-                                type="button"
-                                disabled={!canApprove}
-                                title={approveHint || "Approve this withdrawal"}
-                                aria-label={`Approve withdrawal ${row.id} for ${row.member_id || row.user_id}`}
-                                onClick={() => void approveWithdrawal(row.id)}
-                                className="rounded-lg bg-success px-3 py-2 text-xs font-bold text-success-foreground disabled:cursor-not-allowed disabled:opacity-50"
-                              >
-                                Approve
-                              </button>
-                              <button
-                                type="button"
-                                aria-label={`Reject withdrawal ${row.id} for ${row.member_id || row.user_id}`}
-                                onClick={() => void rejectWithdrawal(row.id)}
-                                className="rounded-lg bg-secondary px-3 py-2 text-xs font-bold text-destructive"
-                              >
-                                Reject
-                              </button>
-                            </div>
-                          </div>
-
-                          <div className="mt-3 grid gap-2 text-xs sm:grid-cols-2">
-                            <p>
-                              Member{" "}
-                              <span className="font-bold">
-                                {row.member_id || "No member ID"}
-                              </span>
-                            </p>
-                            <p>
-                              Phone{" "}
-                              <span
-                                className={`font-bold ${row.phone ? "" : "text-destructive"}`}
-                              >
-                                {row.phone || "Missing"}
-                              </span>
-                            </p>
-                            <p>
-                              Joined{" "}
+                            <p className="truncate text-xs text-muted-foreground leading-snug">
                               <span className="font-semibold">
-                                {row.joined_at
-                                  ? fmtDate(row.joined_at)
-                                  : "Unknown"}
+                                Member {row.member_id || row.user_id}
                               </span>
+                              {" · "}
+                              {row.transaction_ref ||
+                                "No transaction reference"}
+                              {" · "}
+                              {fmtDate(row.created_at)}
                             </p>
-                            <p>
-                              User{" "}
-                              <span className="font-mono text-[10px] text-muted-foreground">
-                                {row.user_id}
-                              </span>
-                            </p>
+                            {row.proof_url && (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const { data } = await supabase.storage
+                                    .from("recharge-proofs")
+                                    .createSignedUrl(row.proof_url!, 300);
+                                  if (data?.signedUrl)
+                                    setProofPreview({
+                                      id: row.id,
+                                      url: data.signedUrl,
+                                    });
+                                }}
+                                className="mt-2 text-xs font-bold text-accent hover:underline"
+                              >
+                                View screenshot
+                              </button>
+                            )}
                           </div>
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              disabled={!hasValidPhone(row.phone)}
+                              onClick={() => void approveRecharge(row.id)}
+                              className="rounded-xl bg-success px-3 py-2 text-sm font-bold text-success-foreground disabled:bg-muted disabled:text-muted-foreground disabled:cursor-not-allowed"
+                            >
+                              Approve
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void rejectRecharge(row.id)}
+                              className="rounded-xl bg-secondary px-3 py-2 text-sm font-bold text-destructive"
+                            >
+                              Reject
+                            </button>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
 
-                          <div className="mt-3 rounded-xl bg-card p-2.5">
-                            <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
-                              Bank details
-                            </p>
-                            <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-                              <span>
-                                Requested{" "}
-                                <strong className="tabular-nums">
-                                  {requestedAccount || "Not found"}
-                                </strong>
-                              </span>
-                              <span>
-                                Saved{" "}
-                                <strong className="tabular-nums">
-                                  {savedAccount || "Not on profile"}
-                                </strong>
+              {txTab === "verification" && (
+                <div className="rounded-2xl bg-card p-4 shadow-card">
+                  <div className="flex items-center justify-between gap-3 px-4 py-3">
+                    <div>
+                      <p className="font-bold text-primary">
+                        Failed deposit verifications
+                      </p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Rejected or unverifiable CBE payments. Rejected attempts
+                        are logged here but never added to pending deposits.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void loadVerificationLogs()}
+                      className="rounded-lg bg-secondary px-3 py-2 text-xs font-bold"
+                    >
+                      Refresh
+                    </button>
+                  </div>
+                  <div className="mt-3 divide-y">
+                    {verificationLogs.length === 0 ? (
+                      <div className="flex flex-col items-center justify-center py-8 text-center">
+                        <X className="h-8 w-8 text-muted-foreground/50 mb-2" />
+                        <p className="text-sm text-muted-foreground">
+                          No failed deposit verifications logged.
+                        </p>
+                      </div>
+                    ) : (
+                      verificationLogs.map((row) => (
+                        <div
+                          key={row.id}
+                          className="group flex items-start justify-between gap-4 px-4 py-3.5 rounded-xl border border-transparent hover:border-border transition-colors"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2 mb-1">
+                              <span className="text-lg font-bold text-primary">
+                                {etb(row.amount)}
                               </span>
                               <span
-                                className={`font-bold ${accountMatches ? "text-success" : "text-destructive"}`}
+                                className={
+                                  row.outcome === "rejected"
+                                    ? "rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-bold text-destructive"
+                                    : "rounded-full bg-warning/20 px-2 py-0.5 text-[10px] font-bold text-primary"
+                                }
                               >
-                                {accountMatches
-                                  ? "Matches saved account"
-                                  : "Verify manually"}
+                                {row.outcome === "rejected"
+                                  ? "Rejected"
+                                  : "Manual review"}
                               </span>
                             </div>
+                            <p className="truncate text-xs text-muted-foreground leading-snug">
+                              <span className="font-semibold">
+                                Member {row.member_id || row.user_id}
+                              </span>
+                              {" · "}
+                              {row.transaction_ref ||
+                                "No transaction reference"}
+                              {" · "}
+                              {fmtDate(row.created_at)}
+                            </p>
+                            {row.reason && (
+                              <p className="mt-2 text-xs text-muted-foreground">
+                                {row.reason}
+                              </p>
+                            )}
+                            {row.proof_url && (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const { data } = await supabase.storage
+                                    .from("recharge-proofs")
+                                    .createSignedUrl(row.proof_url!, 300);
+                                  if (data?.signedUrl)
+                                    setProofPreview({
+                                      id: row.id,
+                                      url: data.signedUrl,
+                                    });
+                                }}
+                                className="mt-2 text-xs font-bold text-accent hover:underline"
+                              >
+                                View screenshot
+                              </button>
+                            )}
                           </div>
-
-                          {identityMissing && (
-                            <p className="mt-2 text-xs font-bold text-destructive">
-                              No profile identity found. Do not approve until
-                              verified.
-                            </p>
-                          )}
-                          {!canApprove && !identityMissing && (
-                            <p className="mt-2 text-xs font-bold text-warning">
-                              {approveHint}. Approve disabled.
-                            </p>
-                          )}
                         </div>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-
-              <div className={card}>
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <p className="font-bold">Withdrawal history</p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Completed and rejected withdrawals, separate from
-                      deposits.
-                    </p>
+                      ))
+                    )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => void loadLedgerHistory()}
-                    className="rounded-lg bg-secondary px-3 py-2 text-xs font-bold"
-                  >
-                    Refresh
-                  </button>
                 </div>
-                <div className="mt-3 divide-y">
-                  {withdrawalHistory.length === 0 ? (
-                    <p className="py-3 text-sm text-muted-foreground">
-                      No withdrawals recorded yet.
-                    </p>
-                  ) : (
-                    withdrawalHistory.map((row) => (
-                      <div
-                        key={row.id}
-                        className="flex flex-wrap items-center justify-between gap-3 py-3"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <p className="flex flex-wrap items-center gap-2 font-bold">
-                            {etb(Math.abs(row.amount))}
-                            <span
-                              className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${row.status === "completed" ? "bg-success/15 text-success" : "bg-destructive/10 text-destructive"}`}
-                            >
-                              {row.status === "completed"
-                                ? "Completed"
-                                : "Rejected"}
-                            </span>
-                          </p>
-                          <p className="truncate text-xs text-muted-foreground">
-                            Member {row.member_id || row.user_id} ·{" "}
-                            {row.description || "Withdrawal request"} ·{" "}
-                            {fmtDate(row.created_at)}
-                          </p>
-                        </div>
+              )}
+
+              {txTab === "deposit-history" && (
+                <div className="rounded-2xl bg-card p-4 shadow-card">
+                  <div className="flex items-center justify-between gap-3 px-4 py-3">
+                    <div>
+                      <p className="font-bold text-primary">Deposit history</p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Completed and rejected deposits with reference, method
+                        and approval source — separate from withdrawals.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void loadLedgerHistory()}
+                      className="rounded-lg bg-secondary px-3 py-2 text-xs font-bold"
+                    >
+                      Refresh
+                    </button>
+                  </div>
+                  <div className="mt-3 divide-y">
+                    {depositHistory.length === 0 ? (
+                      <div className="flex flex-col items-center justify-center py-8 text-center">
+                        <ReceiptText className="h-8 w-8 text-muted-foreground/50 mb-2" />
+                        <p className="text-sm text-muted-foreground">
+                          No deposits recorded yet.
+                        </p>
                       </div>
-                    ))
-                  )}
+                    ) : (
+                      depositHistory.map((row) => (
+                        <div
+                          key={row.id}
+                          className="group flex items-start justify-between gap-4 px-4 py-3.5 rounded-xl border border-transparent hover:border-border transition-colors"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2 mb-1">
+                              <span className="text-lg font-bold text-primary">
+                                {etb(Math.abs(row.amount))}
+                              </span>
+                              <span
+                                className={
+                                  row.status === "completed"
+                                    ? "rounded-full bg-success/15 px-2 py-0.5 text-[10px] font-bold text-success"
+                                    : "rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-bold text-destructive"
+                                }
+                              >
+                                {row.status === "completed"
+                                  ? "Completed"
+                                  : "Rejected"}
+                              </span>
+                              {row.approvalSource === "api" && (
+                                <span className="rounded-full bg-success/15 px-2 py-0.5 text-[10px] font-bold text-success">
+                                  API approved
+                                </span>
+                              )}
+                              {row.approvalSource === "admin" && (
+                                <span className="rounded-full bg-tint-violet px-2 py-0.5 text-[10px] font-bold text-primary">
+                                  Admin approved
+                                </span>
+                              )}
+                            </div>
+                            <p className="truncate text-xs text-muted-foreground leading-snug">
+                              <span className="font-semibold">
+                                {row.transaction_ref
+                                  ? `Ref ${row.transaction_ref}`
+                                  : "No transaction reference"}
+                              </span>
+                              {row.description ? ` · ${row.description}` : ""}
+                            </p>
+                            <p className="truncate text-xs text-muted-foreground">
+                              Member {row.member_id || row.user_id} ·{" "}
+                              {fmtDate(row.created_at)}
+                            </p>
+                            {row.proof_url && (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const { data } = await supabase.storage
+                                    .from("recharge-proofs")
+                                    .createSignedUrl(row.proof_url!, 300);
+                                  if (data?.signedUrl)
+                                    setProofPreview({
+                                      id: row.id,
+                                      url: data.signedUrl,
+                                    });
+                                }}
+                                className="mt-2 text-xs font-bold text-accent hover:underline"
+                              >
+                                View screenshot
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
                 </div>
-              </div>
+              )}
+
+              {txTab === "withdrawals" && (
+                <>
+                  <div className="mt-6 flex items-center gap-3">
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-tint-violet text-primary">
+                      <ArrowUpRight className="h-5 w-5" />
+                    </span>
+                    <div>
+                      <p className="font-bold">Withdrawals</p>
+                      <p className="text-xs text-muted-foreground">
+                        Pending requests and completed payouts.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className={card}>
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <p className="font-bold">Pending withdrawals</p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          Approve withdrawals only after verifying bank details.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void loadPendingWithdrawals();
+                          void loadLedgerHistory();
+                        }}
+                        className="rounded-lg bg-secondary px-3 py-2 text-xs font-bold"
+                      >
+                        Refresh
+                      </button>
+                    </div>
+                    <div className="mt-3 divide-y">
+                      {pendingWithdrawals.length === 0 ? (
+                        <p className="py-3 text-sm text-muted-foreground">
+                          No withdrawals awaiting approval.
+                        </p>
+                      ) : (
+                        pendingWithdrawals.map((row) => {
+                          const requestedAccount = withdrawalAccount(
+                            row.description,
+                          );
+                          const savedAccount = String(
+                            row.payout_account ?? "",
+                          ).replace(/\D/g, "");
+                          const accountMatches = Boolean(
+                            requestedAccount &&
+                            savedAccount &&
+                            requestedAccount === savedAccount,
+                          );
+                          const identityMissing = !row.member_id && !row.phone;
+                          const canApprove = Boolean(
+                            row.member_id &&
+                            row.phone &&
+                            requestedAccount &&
+                            accountMatches,
+                          );
+                          const approveHint = identityMissing
+                            ? "No profile identity found for this member"
+                            : !requestedAccount || !savedAccount
+                              ? "Bank account is missing from the request or profile"
+                              : !accountMatches
+                                ? "Requested account does not match the saved profile"
+                                : "";
+                          return (
+                            <div
+                              key={row.id}
+                              className="rounded-2xl border border-border bg-surface p-3"
+                            >
+                              <div className="flex flex-wrap items-start justify-between gap-3">
+                                <div className="min-w-0 flex-1">
+                                  <p className="font-bold">
+                                    {etb(Math.abs(row.amount))}{" "}
+                                    <span className="text-xs font-semibold text-muted-foreground">
+                                      · Pay {etb(withdrawalPayout(row.amount))}
+                                    </span>
+                                  </p>
+                                  <p className="mt-1 break-words text-xs text-muted-foreground">
+                                    {fmtDate(row.created_at)} ·{" "}
+                                    {row.description || "Withdrawal request"}
+                                  </p>
+                                </div>
+                                <div className="flex gap-2">
+                                  <button
+                                    type="button"
+                                    disabled={!canApprove}
+                                    title={
+                                      approveHint || "Approve this withdrawal"
+                                    }
+                                    aria-label={`Approve withdrawal ${row.id} for ${row.member_id || row.user_id}`}
+                                    onClick={() =>
+                                      void approveWithdrawal(row.id)
+                                    }
+                                    className="rounded-lg bg-success px-3 py-2 text-xs font-bold text-success-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                                  >
+                                    Approve
+                                  </button>
+                                  <button
+                                    type="button"
+                                    aria-label={`Reject withdrawal ${row.id} for ${row.member_id || row.user_id}`}
+                                    onClick={() =>
+                                      void rejectWithdrawal(row.id)
+                                    }
+                                    className="rounded-lg bg-secondary px-3 py-2 text-xs font-bold text-destructive"
+                                  >
+                                    Reject
+                                  </button>
+                                </div>
+                              </div>
+
+                              <div className="mt-3 grid gap-2 text-xs sm:grid-cols-2">
+                                <p>
+                                  Member{" "}
+                                  <span className="font-bold">
+                                    {row.member_id || "No member ID"}
+                                  </span>
+                                </p>
+                                <p>
+                                  Phone{" "}
+                                  <span
+                                    className={`font-bold ${row.phone ? "" : "text-destructive"}`}
+                                  >
+                                    {row.phone || "Missing"}
+                                  </span>
+                                </p>
+                                <p>
+                                  Joined{" "}
+                                  <span className="font-semibold">
+                                    {row.joined_at
+                                      ? fmtDate(row.joined_at)
+                                      : "Unknown"}
+                                  </span>
+                                </p>
+                                <p>
+                                  User{" "}
+                                  <span className="font-mono text-[10px] text-muted-foreground">
+                                    {row.user_id}
+                                  </span>
+                                </p>
+                              </div>
+
+                              <div className="mt-3 rounded-xl bg-card p-2.5">
+                                <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+                                  Bank details
+                                </p>
+                                <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+                                  <span>
+                                    Requested{" "}
+                                    <strong className="tabular-nums">
+                                      {requestedAccount || "Not found"}
+                                    </strong>
+                                  </span>
+                                  <span>
+                                    Saved{" "}
+                                    <strong className="tabular-nums">
+                                      {savedAccount || "Not on profile"}
+                                    </strong>
+                                  </span>
+                                  <span
+                                    className={`font-bold ${accountMatches ? "text-success" : "text-destructive"}`}
+                                  >
+                                    {accountMatches
+                                      ? "Matches saved account"
+                                      : "Verify manually"}
+                                  </span>
+                                </div>
+                              </div>
+
+                              {identityMissing && (
+                                <p className="mt-2 text-xs font-bold text-destructive">
+                                  No profile identity found. Do not approve
+                                  until verified.
+                                </p>
+                              )}
+                              {!canApprove && !identityMissing && (
+                                <p className="mt-2 text-xs font-bold text-warning">
+                                  {approveHint}. Approve disabled.
+                                </p>
+                              )}
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {txTab === "withdrawal-history" && (
+                <div className={card}>
+                  <div className="flex items-center justify-between gap-3 px-4 py-3">
+                    <div>
+                      <p className="font-bold text-primary">
+                        Withdrawal history
+                      </p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Completed and rejected withdrawals, separate from
+                        deposits.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void loadLedgerHistory()}
+                      className="rounded-lg bg-secondary px-3 py-2 text-xs font-bold"
+                    >
+                      Refresh
+                    </button>
+                  </div>
+                  <div className="mt-3 divide-y">
+                    {withdrawalHistory.length === 0 ? (
+                      <p className="py-3 text-sm text-muted-foreground">
+                        No withdrawals recorded yet.
+                      </p>
+                    ) : (
+                      withdrawalHistory.map((row) => (
+                        <div
+                          key={row.id}
+                          className="flex flex-wrap items-center justify-between gap-3 py-3"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p className="flex flex-wrap items-center gap-2 font-bold">
+                              {etb(Math.abs(row.amount))}
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${row.status === "completed" ? "bg-success/15 text-success" : "bg-destructive/10 text-destructive"}`}
+                              >
+                                {row.status === "completed"
+                                  ? "Completed"
+                                  : "Rejected"}
+                              </span>
+                            </p>
+                            <p className="truncate text-xs text-muted-foreground">
+                              Member {row.member_id || row.user_id} ·{" "}
+                              {row.description || "Withdrawal request"} ·{" "}
+                              {fmtDate(row.created_at)}
+                            </p>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
             </>
           )}
 
