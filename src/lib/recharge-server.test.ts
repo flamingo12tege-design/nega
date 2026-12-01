@@ -56,7 +56,8 @@ vi.mock("@/lib/supabase-admin", () => ({
             mocks.insertLedger(row);
             return {
               select: () => ({
-                single: () => Promise.resolve({ data: { id: "ledger-1" }, error: null }),
+                single: () =>
+                  Promise.resolve({ data: { id: "ledger-1" }, error: null }),
               }),
             };
           },
@@ -149,7 +150,11 @@ describe("submitVerifiedRecharge", () => {
     );
   });
 
-  it("keeps a bank-approved recharge pending for admin review while auto-approval sleeps", async () => {
+  it("keeps a bank-approved recharge pending when auto-approval is explicitly paused", async () => {
+    mocks.getSettings.mockResolvedValue({
+      data: [{ key: "auto_approve_deposits", value: "false" }],
+      error: null,
+    });
     mocks.isLinksEnabled.mockReturnValue(true);
     mocks.verifyByReference.mockResolvedValue({
       ok: true,
@@ -169,7 +174,10 @@ describe("submitVerifiedRecharge", () => {
       },
     });
 
-    expect(mocks.verifyByReference.mock.calls.length, `verify calls; result=${JSON.stringify(result)}`).toBe(1);
+    expect(
+      mocks.verifyByReference.mock.calls.length,
+      `verify calls; result=${JSON.stringify(result)}`,
+    ).toBe(1);
     expect(result).toMatchObject({
       ok: true,
       outcome: "manual_review",
@@ -181,11 +189,7 @@ describe("submitVerifiedRecharge", () => {
     expect(mocks.finalize).not.toHaveBeenCalled();
   });
 
-  it("auto-approves a bank-approved recharge when the setting is enabled", async () => {
-    mocks.getSettings.mockResolvedValue({
-      data: [{ key: "auto_approve_deposits", value: "true" }],
-      error: null,
-    });
+  it("auto-approves a bank-approved recharge by default", async () => {
     mocks.isLinksEnabled.mockReturnValue(true);
     mocks.verifyByReference.mockResolvedValue({
       ok: true,

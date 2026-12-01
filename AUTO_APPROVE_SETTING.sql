@@ -1,16 +1,15 @@
 -- Deposit approval mode switch
--- Run this once in the Supabase SQL Editor. Safe to re-run.
+-- Run this in the Supabase SQL Editor. Safe to re-run.
 --
--- Login deposits are queued as "pending" for admin review by default.
--- The automatic CBE approval code (finalize_verified_recharge) stays in the
--- database and in recharge-server.ts, but sleeps unless this setting is
--- explicitly turned on.
+-- Server-verified CBE deposits are auto-approved by default. The trusted
+-- finalize_verified_recharge RPC still enforces phone, amount caps, whole
+-- birr, duplicate reference and proof rules before crediting a wallet.
 --
--- To re-enable automatic approval later, run:
---   update public.platform_settings set value = 'true'
---   where key = 'auto_approve_deposits';
--- To send deposits back to manual review:
+-- To pause automatic approval later, run:
 --   update public.platform_settings set value = 'false'
+--   where key = 'auto_approve_deposits';
+-- To re-enable it:
+--   update public.platform_settings set value = 'true'
 --   where key = 'auto_approve_deposits';
 
 reset role;
@@ -21,9 +20,14 @@ create table if not exists public.platform_settings (
   updated_at timestamptz not null default now()
 );
 
--- Seed only when missing: re-running never overwrites an admin's choice.
+-- Seed only when missing, then explicitly enable. Re-running this file turns
+-- auto-approval back on; an admin can pause it later with the false update.
 insert into public.platform_settings (key, value)
-values ('auto_approve_deposits', 'false')
+values ('auto_approve_deposits', 'true')
 on conflict (key) do nothing;
+
+update public.platform_settings
+set value = 'true', updated_at = now()
+where key = 'auto_approve_deposits';
 
 notify pgrst, 'reload schema';

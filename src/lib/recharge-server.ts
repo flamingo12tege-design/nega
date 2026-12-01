@@ -168,12 +168,13 @@ const submitVerifiedRechargeFn = createServerFn({ method: "POST" }).handler(
     for (const row of settingRows ?? []) {
       settings[String(row.key)] = String(row.value ?? "");
     }
-    // Auto-approval sleeps by default: every verified deposit is queued as
-    // pending for admin review. Only an explicit "true" wakes it up.
-    // The finalize_verified_recharge RPC remains in place, untouched.
-    const autoApproveEnabled =
-      String(settings["auto_approve_deposits"] ?? "").trim().toLowerCase() ===
-      "true";
+    // Auto-approval is on by default for server-verified CBE deposits.
+    // An explicit "false" sends them to admin review. The database RPC still
+    // enforces phone, amount caps, whole birr, duplicate refs and proof rules.
+    const autoApproveSetting = String(settings["auto_approve_deposits"] ?? "")
+      .trim()
+      .toLowerCase();
+    const autoApproveEnabled = autoApproveSetting !== "false";
     const minDeposit = numericSetting(settings, "minimum_deposit_amount", 1300);
     const maxDeposit = numericSetting(
       settings,
