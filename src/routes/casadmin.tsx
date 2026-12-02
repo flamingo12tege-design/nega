@@ -1210,6 +1210,50 @@ function Page({
     );
   };
 
+  /** Admin credit/debit. Writes to Supabase through the adjust_balance RPC. */
+  const adjustMemberBalance = async (direction: "credit" | "debit") => {
+    const user = selectedUser;
+    if (!user) return;
+    const amount = Number(adjustment);
+    if (!amount) {
+      toast.error("Enter an amount");
+      return;
+    }
+    const signed = direction === "credit" ? amount : -amount;
+    const { data, error } = await supabase.rpc("adjust_balance", {
+      p_user_id: user.id,
+      p_amount: signed,
+    });
+    if (error) {
+      const missing = /find the function|does not exist|schema cache/i.test(
+        error.message,
+      );
+      toast.error("Balance adjustment failed", {
+        description: missing
+          ? "Run AUTO_APPROVE_RECHARGE.sql in Supabase to install adjust_balance."
+          : error.message,
+      });
+      return;
+    }
+    const newBalance = Number(data);
+    if (Number.isFinite(newBalance)) {
+      setMembers((current) =>
+        current.map((m) =>
+          m.id === user.id ? { ...m, balance: newBalance } : m,
+        ),
+      );
+    }
+    setAdjustment("");
+    toast.success(
+      direction === "credit"
+        ? `${etb(amount)} credited`
+        : `${etb(amount)} removed`,
+    );
+    await loadMembers();
+    await loadMemberDetails(user.id);
+    await loadLedgerHistory();
+  };
+
   const loadOverviewStats = async () => {
     const [{ data: deposits }, { count }] = await Promise.all([
       supabase
@@ -1672,70 +1716,14 @@ function Page({
                       className="min-w-0 flex-1 rounded-xl border bg-surface px-4 py-2.5"
                     />
                     <button
-                      onClick={() => {
-                        const amount = Number(adjustment);
-                        if (!amount) {
-                          toast.error("Enter an amount");
-                          return;
-                        }
-                        void (async () => {
-                          const { error } = await supabase.rpc(
-                            "adjust_balance",
-                            { p_user_id: selectedUser.id, p_amount: amount },
-                          );
-                          if (error) {
-                            toast.error("Balance adjustment failed", {
-                              description: error.message,
-                            });
-                            return;
-                          }
-                          void logAdmin("member.balance_adjusted", {
-                            type: "member",
-                            id: selectedUser.id,
-                            memberId: selectedUser.name,
-                            metadata: { amount, direction: "credit" },
-                          });
-                          setAdjustment("");
-                          toast.success(`${etb(amount)} credited`);
-                          await loadMembers();
-                          await loadLedgerHistory();
-                        })();
-                      }}
+                      onClick={() => void adjustMemberBalance("credit")}
                       className="press flex items-center gap-1.5 rounded-xl bg-success px-4 py-2.5 text-sm font-bold text-success-foreground"
                     >
                       <ArrowUpRight className="h-4 w-4" />
                       Add
                     </button>
                     <button
-                      onClick={() => {
-                        const amount = Number(adjustment);
-                        if (!amount) {
-                          toast.error("Enter an amount");
-                          return;
-                        }
-                        void (async () => {
-                          const { error } = await supabase.rpc(
-                            "adjust_balance",
-                            { p_user_id: selectedUser.id, p_amount: -amount },
-                          );
-                          if (error) {
-                            toast.error("Balance adjustment failed", {
-                              description: error.message,
-                            });
-                            return;
-                          }
-                          void logAdmin("member.balance_adjusted", {
-                            type: "member",
-                            id: selectedUser.id,
-                            memberId: selectedUser.name,
-                            metadata: { amount, direction: "debit" },
-                          });
-                          setAdjustment("");
-                          toast.success(`${etb(amount)} removed`);
-                          await loadMembers();
-                          await loadLedgerHistory();
-                        })();
-                      }}
+                      onClick={() => void adjustMemberBalance("debit")}
                       className="press flex items-center gap-1.5 rounded-xl bg-secondary px-4 py-2.5 text-sm font-bold text-destructive"
                     >
                       <ArrowDownRight className="h-4 w-4" />

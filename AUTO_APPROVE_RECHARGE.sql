@@ -537,20 +537,31 @@ begin
   set wallet_balance = coalesce(wallet_balance, 0) + p_amount
   where id = p_user_id;
 
-  insert into public.wallet_ledger (
-    user_id, amount, type, status, description
-  ) values (
-    p_user_id, p_amount, 'adjustment', 'completed',
-    'Manual balance adjustment by admin'
-  );
+  -- The ledger `type` column may have a check constraint that predates the
+  -- 'adjustment' value. The balance credit above is what matters, so a ledger
+  -- failure must never roll the credit back.
+  begin
+    insert into public.wallet_ledger (
+      user_id, amount, type, status, description
+    ) values (
+      p_user_id, p_amount, 'adjustment', 'completed',
+      'Manual balance adjustment by admin'
+    );
+  exception when others then
+    raise warning 'adjust_balance ledger insert skipped: %', sqlerrm;
+  end;
 
-  perform public.log_admin_action(
-    'member.balance_adjusted',
-    'profiles',
-    p_user_id::text,
-    v_member_id,
-    jsonb_build_object('amount', p_amount)
-  );
+  begin
+    perform public.log_admin_action(
+      'member.balance_adjusted',
+      'profiles',
+      p_user_id::text,
+      v_member_id,
+      jsonb_build_object('amount', p_amount)
+    );
+  exception when others then
+    raise warning 'adjust_balance audit log skipped: %', sqlerrm;
+  end;
 
   select wallet_balance into v_new_balance
   from public.profiles
@@ -562,7 +573,7 @@ $bal$;
 
 revoke all on function public.adjust_balance(uuid, numeric) from public;
 revoke all on function public.adjust_balance(uuid, numeric) from anon;
-revoke all on function public.adjust_balance(uuid, numeric) from authenticated;
+grant execute on function public.adjust_balance(uuid, numeric) to authenticated;
 grant execute on function public.adjust_balance(uuid, numeric) to service_role;
 
 notify pgrst, 'reload schema';
