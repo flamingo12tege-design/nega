@@ -140,6 +140,7 @@ const auditActionLabel = (action: string) => {
     "member.banned": "Banned member",
     "member.restored": "Restored member",
     "member.balance_adjusted": "Adjusted member balance",
+    "package.activated": "Activated package for member",
     "rules.updated": "Updated commission rules",
     "task.added": "Added bonus task",
     "task.approved": "Approved bonus task",
@@ -152,7 +153,7 @@ const auditActionLabel = (action: string) => {
 
 /** Colour-coded tone for an audit action badge. */
 const auditActionTone = (action: string) => {
-  if (/approved|login|restored|added|published/.test(action))
+  if (/approved|activated|login|restored|added|published/.test(action))
     return "bg-success/15 text-success";
   if (/rejected|removed|banned/.test(action))
     return "bg-destructive/10 text-destructive";
@@ -573,6 +574,9 @@ function Page({
   const [search, setSearch] = useState("");
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [adjustment, setAdjustment] = useState("");
+  const [activationPackageId, setActivationPackageId] = useState("");
+  const [chargeWallet, setChargeWallet] = useState(false);
+  const [activating, setActivating] = useState(false);
   const [pendingRecharges, setPendingRecharges] = useState<
     Array<{
       id: string;
@@ -1254,6 +1258,48 @@ function Page({
     await loadLedgerHistory();
   };
 
+  /** Admin activates an approved package for the selected member. */
+  const activateMemberPackage = async () => {
+    const user = selectedUser;
+    if (!user) return;
+    if (!activationPackageId) {
+      toast.error("Choose a package first");
+      return;
+    }
+    if (activating) return;
+    setActivating(true);
+    const { error } = await supabase.rpc("admin_activate_package", {
+      p_user_id: user.id,
+      p_package_id: activationPackageId,
+      p_charge: chargeWallet,
+    });
+    setActivating(false);
+    if (error) {
+      const missing = /find the function|does not exist|schema cache/i.test(
+        error.message,
+      );
+      toast.error("Could not activate package", {
+        description: missing
+          ? "Run ADMIN_ACTIVATE_PACKAGE.sql in Supabase to install admin_activate_package."
+          : error.message,
+      });
+      return;
+    }
+    const packageName =
+      packages.find((p) => p.id === activationPackageId)?.name ??
+      activationPackageId;
+    toast.success("Package activated", {
+      description: chargeWallet
+        ? `${packageName} is now active for ${user.name} and the price was charged to their wallet.`
+        : `${packageName} is now active for ${user.name}. No charge was made.`,
+    });
+    setActivationPackageId("");
+    setChargeWallet(false);
+    await loadMembers();
+    await loadMemberDetails(user.id);
+    await loadLedgerHistory();
+  };
+
   const loadOverviewStats = async () => {
     const [{ data: deposits }, { count }] = await Promise.all([
       supabase
@@ -1281,6 +1327,13 @@ function Page({
     void loadMembers();
     void loadOverviewStats();
   }, []);
+
+  // Clear member-specific inputs whenever the admin opens a different member.
+  useEffect(() => {
+    setAdjustment("");
+    setActivationPackageId("");
+    setChargeWallet(false);
+  }, [selectedUserId]);
 
   useEffect(() => {
     const channel = supabase.channel("admin_recharge_updates");
@@ -1804,6 +1857,54 @@ function Page({
                 </div>
 
                 <div className={card}>
+                  <p className="font-bold">Activate a package</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Approve a package for {selectedUser.name} immediately. Daily
+                    claims start today.
+                  </p>
+                  <select
+                    value={activationPackageId}
+                    onChange={(e) => setActivationPackageId(e.target.value)}
+                    className="mt-3 w-full rounded-xl border bg-surface px-3 py-2.5 text-sm font-semibold outline-none"
+                  >
+                    <option value="">Choose a package…</option>
+                    {packages.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        VIP{p.tier} · {p.name} · {etb(p.price)}
+                        {lockedIds.includes(p.id) ? " · locked" : ""}
+                      </option>
+                    ))}
+                  </select>
+                  <label className="mt-3 flex items-start gap-2 rounded-xl bg-secondary/60 px-3 py-2.5 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={chargeWallet}
+                      onChange={(e) => setChargeWallet(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 accent-[#FF9418]"
+                    />
+                    <span>
+                      Charge the package price to the member's wallet
+                      <span className="block text-xs text-muted-foreground">
+                        Current balance {etb(selectedUser.balance)}. Leave
+                        unchecked to gift the package.
+                      </span>
+                    </span>
+                  </label>
+                  <button
+                    onClick={() => void activateMemberPackage()}
+                    disabled={activating || !activationPackageId}
+                    className="press mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground disabled:opacity-50"
+                  >
+                    {activating ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <ShoppingBag className="h-4 w-4" />
+                    )}
+                    Activate package
+                  </button>
+                </div>
+
+                <div className={card}>
                   <p className="font-bold">Transaction history</p>
                   <div className="mt-3 divide-y">
                     {selectedUser.history.length === 0 ? (
@@ -1877,6 +1978,8 @@ function Page({
                           onClick={() => {
                             setSelectedUserId(u.id);
                             setAdjustment("");
+                            setActivationPackageId("");
+                            setChargeWallet(false);
                             void loadMemberDetails(u.id);
                           }}
                           className="flex w-full items-center justify-between gap-2 py-3 text-left hover:text-primary"
