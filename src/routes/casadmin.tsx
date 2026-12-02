@@ -80,7 +80,7 @@ type Tab = (typeof tabs)[number]["k"];
 
 /** The ledger has two entities; status is a filter inside each one. */
 type TxTab = "deposits" | "withdrawals";
-type TxStatus = "pending" | "completed" | "failed";
+type TxStatus = "pending" | "completed" | "failed" | "rejected";
 
 const card = "rounded-2xl bg-card p-4 shadow-card";
 
@@ -1043,11 +1043,14 @@ function Page({
   const completedDeposits = depositHistory.filter(
     (row) => row.status === "completed",
   );
-  // Rejected payouts share the settled list with completed ones; each row
-  // carries its own status badge, so no separate "Rejected" chip is needed.
-  const settledWithdrawals = withdrawalHistory
-    .slice()
-    .sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+  const completedWithdrawals = withdrawalHistory.filter(
+    (row) => row.status === "completed",
+  );
+  const rejectedWithdrawals = withdrawalHistory.filter(
+    (row) => row.status !== "completed",
+  );
+  const withdrawalRows =
+    txStatus === "completed" ? completedWithdrawals : rejectedWithdrawals;
   const failedDepositRows = [
     ...verificationLogs.map((row) => ({
       id: `log-${row.id}`,
@@ -2890,7 +2893,7 @@ function Page({
                         k: "failed" as TxStatus,
                         l: "Failed",
                         n: failedDepositRows.length,
-                        tone: "danger",
+                        tone: "muted",
                       },
                     ]
                   : [
@@ -2902,8 +2905,14 @@ function Page({
                       },
                       {
                         k: "completed" as TxStatus,
-                        l: "History",
-                        n: settledWithdrawals.length,
+                        l: "Completed",
+                        n: completedWithdrawals.length,
+                        tone: "success",
+                      },
+                      {
+                        k: "rejected" as TxStatus,
+                        l: "Rejected",
+                        n: rejectedWithdrawals.length,
                         tone: "muted",
                       },
                     ]
@@ -2926,7 +2935,7 @@ function Page({
                             ? "bg-success/15 text-success"
                             : chip.tone === "danger"
                               ? "bg-destructive text-destructive-foreground"
-                              : "bg-muted text-muted-foreground"
+                              : "bg-primary/10 text-primary"
                         }`}
                       >
                         {chip.n > 99 ? "99+" : chip.n}
@@ -3404,63 +3413,70 @@ function Page({
                 </>
               )}
 
-              {txTab === "withdrawals" && txStatus === "completed" && (
-                <div className={card}>
-                  <div className="flex items-center justify-between gap-3 px-4 py-3">
-                    <div>
-                      <p className="font-bold text-primary">
-                        Withdrawal history
-                      </p>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        Completed and declined payouts, separate from deposits.
-                      </p>
+              {txTab === "withdrawals" &&
+                (txStatus === "completed" || txStatus === "rejected") && (
+                  <div className={card}>
+                    <div className="flex items-center justify-between gap-3 px-4 py-3">
+                      <div>
+                        <p className="font-bold text-primary">
+                          {txStatus === "completed"
+                            ? "Completed withdrawals"
+                            : "Rejected withdrawals"}
+                        </p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {txStatus === "completed"
+                            ? "Paid-out withdrawals, separate from deposits."
+                            : "Withdrawal requests that were declined. No payout was made."}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void loadLedgerHistory()}
+                        className="rounded-lg bg-secondary px-3 py-2 text-xs font-bold"
+                      >
+                        Refresh
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => void loadLedgerHistory()}
-                      className="rounded-lg bg-secondary px-3 py-2 text-xs font-bold"
-                    >
-                      Refresh
-                    </button>
-                  </div>
-                  <div className="mt-3 divide-y">
-                    {settledWithdrawals.length === 0 ? (
-                      <p className="py-3 text-sm text-muted-foreground">
-                        No settled withdrawals yet.
-                      </p>
-                    ) : (
-                      settledWithdrawals.map((row) => (
-                        <div
-                          key={row.id}
-                          className="flex flex-wrap items-center justify-between gap-3 py-3"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <p className="flex flex-wrap items-center gap-2 font-bold">
-                              {etb(Math.abs(row.amount))}
-                              <span
-                                className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                                  row.status === "completed"
-                                    ? "bg-success/15 text-success"
-                                    : "bg-destructive/10 text-destructive"
-                                }`}
-                              >
-                                {row.status === "completed"
-                                  ? "Completed"
-                                  : "Rejected"}
-                              </span>
-                            </p>
-                            <p className="truncate text-xs text-muted-foreground">
-                              Member {row.member_id || row.user_id} ·{" "}
-                              {row.description || "Withdrawal request"} ·{" "}
-                              {fmtDate(row.created_at)}
-                            </p>
+                    <div className="mt-3 divide-y">
+                      {withdrawalRows.length === 0 ? (
+                        <p className="py-3 text-sm text-muted-foreground">
+                          {txStatus === "completed"
+                            ? "No completed withdrawals yet."
+                            : "No rejected withdrawals."}
+                        </p>
+                      ) : (
+                        withdrawalRows.map((row) => (
+                          <div
+                            key={row.id}
+                            className="flex flex-wrap items-center justify-between gap-3 py-3"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <p className="flex flex-wrap items-center gap-2 font-bold">
+                                {etb(Math.abs(row.amount))}
+                                <span
+                                  className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                                    row.status === "completed"
+                                      ? "bg-success/15 text-success"
+                                      : "bg-destructive/10 text-destructive"
+                                  }`}
+                                >
+                                  {row.status === "completed"
+                                    ? "Completed"
+                                    : "Rejected"}
+                                </span>
+                              </p>
+                              <p className="truncate text-xs text-muted-foreground">
+                                Member {row.member_id || row.user_id} ·{" "}
+                                {row.description || "Withdrawal request"} ·{" "}
+                                {fmtDate(row.created_at)}
+                              </p>
+                            </div>
                           </div>
-                        </div>
-                      ))
-                    )}
+                        ))
+                      )}
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
             </>
           )}
 
