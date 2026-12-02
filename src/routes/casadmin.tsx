@@ -1678,15 +1678,28 @@ function Page({
                           toast.error("Enter an amount");
                           return;
                         }
-                        actions.adjustUserBalance(selectedUser.id, amount);
-                        void logAdmin("member.balance_adjusted", {
-                          type: "member",
-                          id: selectedUser.id,
-                          memberId: selectedUser.name,
-                          metadata: { amount, direction: "credit" },
-                        });
-                        setAdjustment("");
-                        toast.success(`${etb(amount)} credited`);
+                        void (async () => {
+                          const { error } = await supabase.rpc(
+                            "adjust_balance",
+                            { p_user_id: selectedUser.id, p_amount: amount },
+                          );
+                          if (error) {
+                            toast.error("Balance adjustment failed", {
+                              description: error.message,
+                            });
+                            return;
+                          }
+                          void logAdmin("member.balance_adjusted", {
+                            type: "member",
+                            id: selectedUser.id,
+                            memberId: selectedUser.name,
+                            metadata: { amount, direction: "credit" },
+                          });
+                          setAdjustment("");
+                          toast.success(`${etb(amount)} credited`);
+                          await loadMembers();
+                          await loadLedgerHistory();
+                        })();
                       }}
                       className="press flex items-center gap-1.5 rounded-xl bg-success px-4 py-2.5 text-sm font-bold text-success-foreground"
                     >
@@ -1700,15 +1713,28 @@ function Page({
                           toast.error("Enter an amount");
                           return;
                         }
-                        actions.adjustUserBalance(selectedUser.id, -amount);
-                        void logAdmin("member.balance_adjusted", {
-                          type: "member",
-                          id: selectedUser.id,
-                          memberId: selectedUser.name,
-                          metadata: { amount, direction: "debit" },
-                        });
-                        setAdjustment("");
-                        toast.success(`${etb(amount)} removed`);
+                        void (async () => {
+                          const { error } = await supabase.rpc(
+                            "adjust_balance",
+                            { p_user_id: selectedUser.id, p_amount: -amount },
+                          );
+                          if (error) {
+                            toast.error("Balance adjustment failed", {
+                              description: error.message,
+                            });
+                            return;
+                          }
+                          void logAdmin("member.balance_adjusted", {
+                            type: "member",
+                            id: selectedUser.id,
+                            memberId: selectedUser.name,
+                            metadata: { amount, direction: "debit" },
+                          });
+                          setAdjustment("");
+                          toast.success(`${etb(amount)} removed`);
+                          await loadMembers();
+                          await loadLedgerHistory();
+                        })();
                       }}
                       className="press flex items-center gap-1.5 rounded-xl bg-secondary px-4 py-2.5 text-sm font-bold text-destructive"
                     >

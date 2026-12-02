@@ -502,4 +502,67 @@ revoke all on function public.reject_recharge(uuid) from public;
 grant execute on function public.approve_recharge(uuid) to authenticated;
 grant execute on function public.reject_recharge(uuid) to authenticated;
 
+-- Admin adjusts a member's wallet balance directly (credit or debit).
+create or replace function public.adjust_balance(
+  p_user_id uuid,
+  p_amount numeric
+)
+returns numeric
+language plpgsql
+security definer
+set search_path = public
+as $bal$
+declare
+  v_member_id text;
+  v_new_balance numeric;
+begin
+  if not public.is_admin() then
+    raise exception 'Admin access required';
+  end if;
+
+  if p_amount is null or p_amount = 0 then
+    raise exception 'Amount must be non-zero';
+  end if;
+
+  select member_id into v_member_id
+  from public.profiles
+  where id = p_user_id
+  for update;
+
+  if v_member_id is null then
+    raise exception 'Member not found';
+  end if;
+
+  update public.profiles
+  set wallet_balance = coalesce(wallet_balance, 0) + p_amount
+  where id = p_user_id;
+
+  insert into public.wallet_ledger (
+    user_id, amount, type, status, description
+  ) values (
+    p_user_id, p_amount, 'adjustment', 'completed',
+    'Manual balance adjustment by admin'
+  );
+
+  perform public.log_admin_action(
+    'member.balance_adjusted',
+    'profiles',
+    p_user_id::text,
+    v_member_id,
+    jsonb_build_object('amount', p_amount)
+  );
+
+  select wallet_balance into v_new_balance
+  from public.profiles
+  where id = p_user_id;
+
+  return v_new_balance;
+end;
+$bal$;
+
+revoke all on function public.adjust_balance(uuid, numeric) from public;
+revoke all on function public.adjust_balance(uuid, numeric) from anon;
+revoke all on function public.adjust_balance(uuid, numeric) from authenticated;
+grant execute on function public.adjust_balance(uuid, numeric) to service_role;
+
 notify pgrst, 'reload schema';
