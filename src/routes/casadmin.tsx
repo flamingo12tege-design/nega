@@ -1045,6 +1045,12 @@ function Page({
     setTab(nextTab);
     setSelectedUserId(null);
     setMoreOpen(false);
+    // Land on the queue that actually needs attention instead of making the
+    // admin hunt through every ledger sub-tab.
+    if (nextTab === "transactions") {
+      if (pendingRecharges.length > 0) setTxTab("deposits");
+      else if (pendingWithdrawals.length > 0) setTxTab("withdrawals");
+    }
     if (nextTab === "audit") void loadAuditLogs();
     if (nextTab === "giftcodes") void loadGiftCodes();
   };
@@ -1498,6 +1504,7 @@ function Page({
                       s: "Approved purchases",
                       tint: "bg-tint-green",
                       to: "appliances" as Tab,
+                      tx: null,
                     },
                     {
                       i: Wallet,
@@ -1506,6 +1513,7 @@ function Page({
                       s: "Awaiting approval",
                       tint: "bg-tint-orange",
                       to: "transactions" as Tab,
+                      tx: "deposits" as const,
                     },
                     {
                       i: ArrowUpRight,
@@ -1514,6 +1522,7 @@ function Page({
                       s: "Awaiting approval",
                       tint: "bg-tint-violet",
                       to: "transactions" as Tab,
+                      tx: "withdrawals" as const,
                     },
                     {
                       i: ReceiptText,
@@ -1522,13 +1531,15 @@ function Page({
                       s: "Recent rejected attempts",
                       tint: "bg-tint-rose",
                       to: "transactions" as Tab,
+                      tx: "verification" as const,
                     },
-                  ].map(({ i: Icon, l, v, s, tint, to }) => (
+                  ].map(({ i: Icon, l, v, s, tint, to, tx }) => (
                     <button
                       key={l}
                       type="button"
                       onClick={() => {
                         setTab(to);
+                        if (tx) setTxTab(tx);
                         setSelectedUserId(null);
                       }}
                       className="press group rounded-2xl bg-card p-4 text-left shadow-card transition-shadow hover:shadow-lift"
@@ -2750,7 +2761,14 @@ function Page({
                       : "bg-secondary text-muted-foreground hover:bg-secondary/50"
                   }`}
                 >
-                  Deposits
+                  Pending Deposits
+                  {pendingRecharges.length > 0 && (
+                    <span className="ml-1.5 inline-grid h-4 min-w-4 place-items-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">
+                      {pendingRecharges.length > 9
+                        ? "9+"
+                        : pendingRecharges.length}
+                    </span>
+                  )}
                 </button>
                 <button
                   type="button"
@@ -2784,6 +2802,13 @@ function Page({
                   }`}
                 >
                   Pending Withdrawals
+                  {pendingWithdrawals.length > 0 && (
+                    <span className="ml-1.5 inline-grid h-4 min-w-4 place-items-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">
+                      {pendingWithdrawals.length > 9
+                        ? "9+"
+                        : pendingWithdrawals.length}
+                    </span>
+                  )}
                 </button>
                 <button
                   type="button"
