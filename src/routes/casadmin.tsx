@@ -78,6 +78,10 @@ const tabs = [
 ] as const;
 type Tab = (typeof tabs)[number]["k"];
 
+/** The ledger has two entities; status is a filter inside each one. */
+type TxTab = "deposits" | "withdrawals";
+type TxStatus = "pending" | "completed" | "failed" | "rejected";
+
 const card = "rounded-2xl bg-card p-4 shadow-card";
 
 /** CAS keeps the fee; admins pay out the whole-birr net amount. */
@@ -549,13 +553,8 @@ function Page({
   const lockedIds = useStore((s) => s.lockedIds);
   const news = useStore((s) => s.news);
   const [members, setMembers] = useState<AdminUser[]>([]);
-  const [txTab, setTxTab] = useState<
-    | "deposits"
-    | "verification"
-    | "deposit-history"
-    | "withdrawals"
-    | "withdrawal-history"
-  >("deposits");
+  const [txTab, setTxTab] = useState<TxTab>("deposits");
+  const [txStatus, setTxStatus] = useState<TxStatus>("pending");
   const { recruitmentBonus, dailyCommission: teamCommission } = useReferral();
   const [bonus, setBonus] = useState({
     recruit: referral.recruitmentBonusPercent,
@@ -1041,6 +1040,50 @@ function Page({
   );
   const moreActive = moreTabs.some((entry) => entry.k === tab);
   const ledgerBadge = pendingRecharges.length + pendingWithdrawals.length;
+  const completedDeposits = depositHistory.filter(
+    (row) => row.status === "completed",
+  );
+  const completedWithdrawals = withdrawalHistory.filter(
+    (row) => row.status === "completed",
+  );
+  const rejectedWithdrawals = withdrawalHistory.filter(
+    (row) => row.status !== "completed",
+  );
+  const withdrawalRows =
+    txStatus === "completed" ? completedWithdrawals : rejectedWithdrawals;
+  const failedDepositRows = [
+    ...verificationLogs.map((row) => ({
+      id: `log-${row.id}`,
+      amount: Number(row.amount) || 0,
+      member: row.member_id || row.user_id,
+      reference: row.transaction_ref,
+      reason: row.reason,
+      proofUrl: row.proof_url,
+      createdAt: row.created_at,
+      outcome: row.outcome === "rejected" ? "Rejected" : "Manual review",
+      source: "Verification attempt",
+    })),
+    ...depositHistory
+      .filter((row) => row.status !== "completed")
+      .filter((row) => {
+        const ref = (row.transaction_ref ?? "").trim().toUpperCase();
+        if (!ref) return true;
+        return !verificationLogs.some(
+          (log) => (log.transaction_ref ?? "").trim().toUpperCase() === ref,
+        );
+      })
+      .map((row) => ({
+        id: `ledger-${row.id}`,
+        amount: Math.abs(Number(row.amount) || 0),
+        member: row.member_id || row.user_id,
+        reference: row.transaction_ref,
+        reason: row.description,
+        proofUrl: row.proof_url,
+        createdAt: row.created_at,
+        outcome: "Rejected deposit",
+        source: "Ledger",
+      })),
+  ].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
   const selectTab = (nextTab: Tab) => {
     setTab(nextTab);
     setSelectedUserId(null);
@@ -1048,8 +1091,13 @@ function Page({
     // Land on the queue that actually needs attention instead of making the
     // admin hunt through every ledger sub-tab.
     if (nextTab === "transactions") {
-      if (pendingRecharges.length > 0) setTxTab("deposits");
-      else if (pendingWithdrawals.length > 0) setTxTab("withdrawals");
+      if (pendingRecharges.length > 0) {
+        setTxTab("deposits");
+        setTxStatus("pending");
+      } else if (pendingWithdrawals.length > 0) {
+        setTxTab("withdrawals");
+        setTxStatus("pending");
+      }
     }
     if (nextTab === "audit") void loadAuditLogs();
     if (nextTab === "giftcodes") void loadGiftCodes();
@@ -1504,7 +1552,8 @@ function Page({
                       s: "Approved purchases",
                       tint: "bg-tint-green",
                       to: "appliances" as Tab,
-                      tx: null,
+                      targetTab: null,
+                      targetStatus: null,
                     },
                     {
                       i: Wallet,
@@ -1513,7 +1562,8 @@ function Page({
                       s: "Awaiting approval",
                       tint: "bg-tint-orange",
                       to: "transactions" as Tab,
-                      tx: "deposits" as const,
+                      targetTab: "deposits" as TxTab,
+                      targetStatus: "pending" as TxStatus,
                     },
                     {
                       i: ArrowUpRight,
@@ -1522,7 +1572,8 @@ function Page({
                       s: "Awaiting approval",
                       tint: "bg-tint-violet",
                       to: "transactions" as Tab,
-                      tx: "withdrawals" as const,
+                      targetTab: "withdrawals" as TxTab,
+                      targetStatus: "pending" as TxStatus,
                     },
                     {
                       i: ReceiptText,
@@ -1531,37 +1582,52 @@ function Page({
                       s: "Recent rejected attempts",
                       tint: "bg-tint-rose",
                       to: "transactions" as Tab,
-                      tx: "verification" as const,
+                      targetTab: "deposits" as TxTab,
+                      targetStatus: "failed" as TxStatus,
                     },
-                  ].map(({ i: Icon, l, v, s, tint, to, tx }) => (
-                    <button
-                      key={l}
-                      type="button"
-                      onClick={() => {
-                        setTab(to);
-                        if (tx) setTxTab(tx);
-                        setSelectedUserId(null);
-                      }}
-                      className="press group rounded-2xl bg-card p-4 text-left shadow-card transition-shadow hover:shadow-lift"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <p className="text-xs font-semibold text-muted-foreground">
-                          {l}
+                  ].map(
+                    ({
+                      i: Icon,
+                      l,
+                      v,
+                      s,
+                      tint,
+                      to,
+                      targetTab,
+                      targetStatus,
+                    }) => (
+                      <button
+                        key={l}
+                        type="button"
+                        onClick={() => {
+                          setTab(to);
+                          if (targetTab && targetStatus) {
+                            setTxTab(targetTab);
+                            setTxStatus(targetStatus);
+                          }
+                          setSelectedUserId(null);
+                        }}
+                        className="press group rounded-2xl bg-card p-4 text-left shadow-card transition-shadow hover:shadow-lift"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="text-xs font-semibold text-muted-foreground">
+                            {l}
+                          </p>
+                          <span
+                            className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl text-primary ${tint}`}
+                          >
+                            <Icon className="h-4 w-4" />
+                          </span>
+                        </div>
+                        <p className="mt-3 text-2xl font-extrabold tracking-tight text-primary tabular-nums">
+                          {v}
                         </p>
-                        <span
-                          className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl text-primary ${tint}`}
-                        >
-                          <Icon className="h-4 w-4" />
-                        </span>
-                      </div>
-                      <p className="mt-3 text-2xl font-extrabold tracking-tight text-primary tabular-nums">
-                        {v}
-                      </p>
-                      <p className="mt-0.5 text-[11px] text-muted-foreground">
-                        {s}
-                      </p>
-                    </button>
-                  ))}
+                        <p className="mt-0.5 text-[11px] text-muted-foreground">
+                          {s}
+                        </p>
+                      </button>
+                    ),
+                  )}
                 </div>
               </section>
 
@@ -2739,31 +2805,46 @@ function Page({
           {tab === "transactions" && (
             <>
               <div className="mt-1 flex items-center gap-3">
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-tint-orange text-primary">
-                  <Wallet className="h-5 w-5" />
+                <span
+                  className={`grid h-10 w-10 shrink-0 place-items-center rounded-2xl text-primary ${
+                    txTab === "deposits" ? "bg-tint-orange" : "bg-tint-violet"
+                  }`}
+                >
+                  {txTab === "deposits" ? (
+                    <Wallet className="h-5 w-5" />
+                  ) : (
+                    <ArrowUpRight className="h-5 w-5" />
+                  )}
                 </span>
                 <div>
-                  <p className="font-bold text-primary">Deposits</p>
+                  <p className="font-bold text-primary">
+                    {txTab === "deposits" ? "Deposits" : "Withdrawals"}
+                  </p>
                   <p className="text-xs text-muted-foreground">
-                    Pending, failed checks and completed credits.
+                    {txTab === "deposits"
+                      ? "Pending, failed checks and completed credits."
+                      : "Pending requests and completed payouts."}
                   </p>
                 </div>
               </div>
 
-              {/* Sub-tab navigation */}
-              <div className="mt-4 flex flex-wrap gap-1 px-4">
+              {/* Two entities, status is a filter inside each one. */}
+              <div className="mt-4 flex gap-2 px-4">
                 <button
                   type="button"
-                  onClick={() => setTxTab("deposits")}
-                  className={`px-3 py-2 rounded-xl text-sm font-semibold transition-colors ${
+                  onClick={() => {
+                    setTxTab("deposits");
+                    setTxStatus("pending");
+                  }}
+                  className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-bold transition-colors ${
                     txTab === "deposits"
                       ? "bg-primary text-white"
                       : "bg-secondary text-muted-foreground hover:bg-secondary/50"
                   }`}
                 >
-                  Pending Deposits
+                  Deposits
                   {pendingRecharges.length > 0 && (
-                    <span className="ml-1.5 inline-grid h-4 min-w-4 place-items-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">
+                    <span className="inline-grid h-4 min-w-4 place-items-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">
                       {pendingRecharges.length > 9
                         ? "9+"
                         : pendingRecharges.length}
@@ -2772,58 +2853,91 @@ function Page({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setTxTab("verification")}
-                  className={`px-3 py-2 rounded-xl text-sm font-semibold transition-colors ${
-                    txTab === "verification"
-                      ? "bg-primary text-white"
-                      : "bg-secondary text-muted-foreground hover:bg-secondary/50"
-                  }`}
-                >
-                  Verification
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTxTab("deposit-history")}
-                  className={`px-3 py-2 rounded-xl text-sm font-semibold transition-colors ${
-                    txTab === "deposit-history"
-                      ? "bg-primary text-white"
-                      : "bg-secondary text-muted-foreground hover:bg-secondary/50"
-                  }`}
-                >
-                  Deposit History
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTxTab("withdrawals")}
-                  className={`px-3 py-2 rounded-xl text-sm font-semibold transition-colors ${
+                  onClick={() => {
+                    setTxTab("withdrawals");
+                    setTxStatus("pending");
+                  }}
+                  className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-bold transition-colors ${
                     txTab === "withdrawals"
                       ? "bg-primary text-white"
                       : "bg-secondary text-muted-foreground hover:bg-secondary/50"
                   }`}
                 >
-                  Pending Withdrawals
+                  Withdrawals
                   {pendingWithdrawals.length > 0 && (
-                    <span className="ml-1.5 inline-grid h-4 min-w-4 place-items-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">
+                    <span className="inline-grid h-4 min-w-4 place-items-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">
                       {pendingWithdrawals.length > 9
                         ? "9+"
                         : pendingWithdrawals.length}
                     </span>
                   )}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setTxTab("withdrawal-history")}
-                  className={`px-3 py-2 rounded-xl text-sm font-semibold transition-colors ${
-                    txTab === "withdrawal-history"
-                      ? "bg-primary text-white"
-                      : "bg-secondary text-muted-foreground hover:bg-secondary/50"
-                  }`}
-                >
-                  Withdrawal History
-                </button>
               </div>
 
-              {txTab === "deposits" && (
+              <div className="mt-2 flex flex-wrap gap-1.5 px-4">
+                {(txTab === "deposits"
+                  ? [
+                      {
+                        k: "pending" as TxStatus,
+                        l: "Pending",
+                        n: pendingRecharges.length,
+                      },
+                      {
+                        k: "completed" as TxStatus,
+                        l: "Completed",
+                        n: completedDeposits.length,
+                      },
+                      {
+                        k: "failed" as TxStatus,
+                        l: "Failed",
+                        n: failedDepositRows.length,
+                      },
+                    ]
+                  : [
+                      {
+                        k: "pending" as TxStatus,
+                        l: "Pending",
+                        n: pendingWithdrawals.length,
+                      },
+                      {
+                        k: "completed" as TxStatus,
+                        l: "Completed",
+                        n: completedWithdrawals.length,
+                      },
+                      {
+                        k: "rejected" as TxStatus,
+                        l: "Rejected",
+                        n: rejectedWithdrawals.length,
+                      },
+                    ]
+                ).map((chip) => (
+                  <button
+                    key={chip.k}
+                    type="button"
+                    onClick={() => setTxStatus(chip.k)}
+                    className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition-colors ${
+                      txStatus === chip.k
+                        ? "bg-accent/25 text-primary ring-1 ring-accent"
+                        : "bg-secondary text-muted-foreground hover:bg-secondary/50"
+                    }`}
+                  >
+                    {chip.l}
+                    {chip.n > 0 && (
+                      <span
+                        className={`inline-grid h-4 min-w-4 place-items-center rounded-full px-1 text-[10px] font-bold ${
+                          chip.k === "completed"
+                            ? "bg-success/15 text-success"
+                            : "bg-destructive text-destructive-foreground"
+                        }`}
+                      >
+                        {chip.n > 99 ? "99+" : chip.n}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+
+              {txTab === "deposits" && txStatus === "pending" && (
                 <div className="rounded-2xl bg-card p-4 shadow-card">
                   <div className="flex items-center justify-between gap-3 px-4 py-3">
                     <div>
@@ -2922,79 +3036,80 @@ function Page({
                 </div>
               )}
 
-              {txTab === "verification" && (
+              {txTab === "deposits" && txStatus === "failed" && (
                 <div className="rounded-2xl bg-card p-4 shadow-card">
                   <div className="flex items-center justify-between gap-3 px-4 py-3">
                     <div>
-                      <p className="font-bold text-primary">
-                        Failed deposit verifications
-                      </p>
+                      <p className="font-bold text-primary">Failed deposits</p>
                       <p className="mt-1 text-xs text-muted-foreground">
-                        Rejected or unverifiable CBE payments. Rejected attempts
-                        are logged here but never added to pending deposits.
+                        Rejected or unverifiable CBE payments, including failed
+                        verification attempts. Nothing here was credited.
                       </p>
                     </div>
                     <button
                       type="button"
-                      onClick={() => void loadVerificationLogs()}
+                      onClick={() => {
+                        void loadVerificationLogs();
+                        void loadLedgerHistory();
+                      }}
                       className="rounded-lg bg-secondary px-3 py-2 text-xs font-bold"
                     >
                       Refresh
                     </button>
                   </div>
                   <div className="mt-3 divide-y">
-                    {verificationLogs.length === 0 ? (
+                    {failedDepositRows.length === 0 ? (
                       <div className="flex flex-col items-center justify-center py-8 text-center">
                         <X className="h-8 w-8 text-muted-foreground/50 mb-2" />
                         <p className="text-sm text-muted-foreground">
-                          No failed deposit verifications logged.
+                          No failed deposits logged.
                         </p>
                       </div>
                     ) : (
-                      verificationLogs.map((row) => (
+                      failedDepositRows.map((row) => (
                         <div
                           key={row.id}
                           className="group flex items-start justify-between gap-4 px-4 py-3.5 rounded-xl border border-transparent hover:border-border transition-colors"
                         >
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2 mb-1">
+                            <div className="flex flex-wrap items-center gap-2 mb-1">
                               <span className="text-lg font-bold text-primary">
                                 {etb(row.amount)}
                               </span>
                               <span
                                 className={
-                                  row.outcome === "rejected"
-                                    ? "rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-bold text-destructive"
-                                    : "rounded-full bg-warning/20 px-2 py-0.5 text-[10px] font-bold text-primary"
+                                  row.outcome === "Manual review"
+                                    ? "rounded-full bg-warning/20 px-2 py-0.5 text-[10px] font-bold text-primary"
+                                    : "rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-bold text-destructive"
                                 }
                               >
-                                {row.outcome === "rejected"
-                                  ? "Rejected"
-                                  : "Manual review"}
+                                {row.outcome}
+                              </span>
+                              <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] font-bold text-muted-foreground">
+                                {row.source}
                               </span>
                             </div>
                             <p className="truncate text-xs text-muted-foreground leading-snug">
                               <span className="font-semibold">
-                                Member {row.member_id || row.user_id}
+                                Member {row.member}
                               </span>
                               {" · "}
-                              {row.transaction_ref ||
-                                "No transaction reference"}
+                              {row.reference || "No transaction reference"}
                               {" · "}
-                              {fmtDate(row.created_at)}
+                              {fmtDate(row.createdAt)}
                             </p>
                             {row.reason && (
                               <p className="mt-2 text-xs text-muted-foreground">
                                 {row.reason}
                               </p>
                             )}
-                            {row.proof_url && (
+                            {row.proofUrl && (
                               <button
                                 type="button"
                                 onClick={async () => {
                                   const { data } = await supabase.storage
                                     .from("recharge-proofs")
-                                    .createSignedUrl(row.proof_url!, 300);
+                                    .createSignedUrl(row.proofUrl!, 300);
                                   if (data?.signedUrl)
                                     setProofPreview({
                                       id: row.id,
@@ -3014,14 +3129,16 @@ function Page({
                 </div>
               )}
 
-              {txTab === "deposit-history" && (
+              {txTab === "deposits" && txStatus === "completed" && (
                 <div className="rounded-2xl bg-card p-4 shadow-card">
                   <div className="flex items-center justify-between gap-3 px-4 py-3">
                     <div>
-                      <p className="font-bold text-primary">Deposit history</p>
+                      <p className="font-bold text-primary">
+                        Completed deposits
+                      </p>
                       <p className="mt-1 text-xs text-muted-foreground">
-                        Completed and rejected deposits with reference, method
-                        and approval source — separate from withdrawals.
+                        Credited deposits with reference, method and approval
+                        source — separate from withdrawals.
                       </p>
                     </div>
                     <button
@@ -3033,15 +3150,15 @@ function Page({
                     </button>
                   </div>
                   <div className="mt-3 divide-y">
-                    {depositHistory.length === 0 ? (
+                    {completedDeposits.length === 0 ? (
                       <div className="flex flex-col items-center justify-center py-8 text-center">
                         <ReceiptText className="h-8 w-8 text-muted-foreground/50 mb-2" />
                         <p className="text-sm text-muted-foreground">
-                          No deposits recorded yet.
+                          No completed deposits yet.
                         </p>
                       </div>
                     ) : (
-                      depositHistory.map((row) => (
+                      completedDeposits.map((row) => (
                         <div
                           key={row.id}
                           className="group flex items-start justify-between gap-4 px-4 py-3.5 rounded-xl border border-transparent hover:border-border transition-colors"
@@ -3111,20 +3228,8 @@ function Page({
                 </div>
               )}
 
-              {txTab === "withdrawals" && (
+              {txTab === "withdrawals" && txStatus === "pending" && (
                 <>
-                  <div className="mt-6 flex items-center gap-3">
-                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-tint-violet text-primary">
-                      <ArrowUpRight className="h-5 w-5" />
-                    </span>
-                    <div>
-                      <p className="font-bold">Withdrawals</p>
-                      <p className="text-xs text-muted-foreground">
-                        Pending requests and completed payouts.
-                      </p>
-                    </div>
-                  </div>
-
                   <div className={card}>
                     <div className="flex items-center justify-between gap-3">
                       <div>
@@ -3300,60 +3405,70 @@ function Page({
                 </>
               )}
 
-              {txTab === "withdrawal-history" && (
-                <div className={card}>
-                  <div className="flex items-center justify-between gap-3 px-4 py-3">
-                    <div>
-                      <p className="font-bold text-primary">
-                        Withdrawal history
-                      </p>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        Completed and rejected withdrawals, separate from
-                        deposits.
-                      </p>
+              {txTab === "withdrawals" &&
+                (txStatus === "completed" || txStatus === "rejected") && (
+                  <div className={card}>
+                    <div className="flex items-center justify-between gap-3 px-4 py-3">
+                      <div>
+                        <p className="font-bold text-primary">
+                          {txStatus === "completed"
+                            ? "Completed withdrawals"
+                            : "Rejected withdrawals"}
+                        </p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {txStatus === "completed"
+                            ? "Paid-out withdrawals, separate from deposits."
+                            : "Withdrawal requests that were declined. No payout was made."}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void loadLedgerHistory()}
+                        className="rounded-lg bg-secondary px-3 py-2 text-xs font-bold"
+                      >
+                        Refresh
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => void loadLedgerHistory()}
-                      className="rounded-lg bg-secondary px-3 py-2 text-xs font-bold"
-                    >
-                      Refresh
-                    </button>
-                  </div>
-                  <div className="mt-3 divide-y">
-                    {withdrawalHistory.length === 0 ? (
-                      <p className="py-3 text-sm text-muted-foreground">
-                        No withdrawals recorded yet.
-                      </p>
-                    ) : (
-                      withdrawalHistory.map((row) => (
-                        <div
-                          key={row.id}
-                          className="flex flex-wrap items-center justify-between gap-3 py-3"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <p className="flex flex-wrap items-center gap-2 font-bold">
-                              {etb(Math.abs(row.amount))}
-                              <span
-                                className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${row.status === "completed" ? "bg-success/15 text-success" : "bg-destructive/10 text-destructive"}`}
-                              >
-                                {row.status === "completed"
-                                  ? "Completed"
-                                  : "Rejected"}
-                              </span>
-                            </p>
-                            <p className="truncate text-xs text-muted-foreground">
-                              Member {row.member_id || row.user_id} ·{" "}
-                              {row.description || "Withdrawal request"} ·{" "}
-                              {fmtDate(row.created_at)}
-                            </p>
+                    <div className="mt-3 divide-y">
+                      {withdrawalRows.length === 0 ? (
+                        <p className="py-3 text-sm text-muted-foreground">
+                          {txStatus === "completed"
+                            ? "No completed withdrawals yet."
+                            : "No rejected withdrawals."}
+                        </p>
+                      ) : (
+                        withdrawalRows.map((row) => (
+                          <div
+                            key={row.id}
+                            className="flex flex-wrap items-center justify-between gap-3 py-3"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <p className="flex flex-wrap items-center gap-2 font-bold">
+                                {etb(Math.abs(row.amount))}
+                                <span
+                                  className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                                    row.status === "completed"
+                                      ? "bg-success/15 text-success"
+                                      : "bg-destructive/10 text-destructive"
+                                  }`}
+                                >
+                                  {row.status === "completed"
+                                    ? "Completed"
+                                    : "Rejected"}
+                                </span>
+                              </p>
+                              <p className="truncate text-xs text-muted-foreground">
+                                Member {row.member_id || row.user_id} ·{" "}
+                                {row.description || "Withdrawal request"} ·{" "}
+                                {fmtDate(row.created_at)}
+                              </p>
+                            </div>
                           </div>
-                        </div>
-                      ))
-                    )}
+                        ))
+                      )}
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
             </>
           )}
 
