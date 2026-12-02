@@ -595,14 +595,11 @@ function Page({
   const [moneyTotals, setMoneyTotals] = useState<{
     deposited: number;
     withdrawn: number;
-    /** null until the server total loads; the render falls back to member rows. */
-    balance: number | null;
     depositors: number;
     payouts: number;
   }>({
     deposited: 0,
     withdrawn: 0,
-    balance: null,
     depositors: 0,
     payouts: 0,
   });
@@ -1053,11 +1050,9 @@ function Page({
   );
   const moreActive = moreTabs.some((entry) => entry.k === tab);
   const ledgerBadge = pendingRecharges.length + pendingWithdrawals.length;
-  // Wallet balances are the truthful "left over" figure: they already account
-  // for approved withdrawals, package purchases and bonuses.
-  const balanceLeft =
-    moneyTotals.balance ??
-    members.reduce((sum, member) => sum + member.balance, 0);
+  // The admin's definition of "balance left": money deposited minus money
+  // already paid out. It is a cash-flow figure, not the wallet total.
+  const balanceLeft = moneyTotals.deposited - moneyTotals.withdrawn;
   const completedDeposits = depositHistory.filter(
     (row) => row.status === "completed",
   );
@@ -1402,7 +1397,6 @@ function Page({
       setMoneyTotals({
         deposited: Math.abs(Number(row["deposited"] ?? 0)),
         withdrawn: Math.abs(Number(row["withdrawn"] ?? 0)),
-        balance: Math.abs(Number(row["balance"] ?? 0)),
         depositors: Number(row["depositors"] ?? 0),
         payouts: Number(row["payouts"] ?? 0),
       });
@@ -1434,7 +1428,6 @@ function Page({
         (sum, row) => sum + Math.abs(Number(row.amount) || 0),
         0,
       ),
-      balance: null,
       depositors: new Set(depositRows.map((row) => row.user_id)).size,
       payouts: withdrawalRows.length,
     });
@@ -1612,15 +1605,14 @@ function Page({
                           {etb(balanceLeft)}
                         </p>
                         <p className="mt-0.5 text-[11px] text-primary-foreground/60">
-                          Still in member wallets
+                          Deposits minus approved withdrawals
                         </p>
                       </div>
                     </div>
 
                     <p className="mt-3 text-[11px] text-primary-foreground/60">
-                      {members.length.toLocaleString()} members · balance left
-                      already accounts for approved withdrawals, package
-                      purchases and bonuses.
+                      {members.length.toLocaleString()} members · live from the
+                      ledger
                     </p>
                   </div>
                 </div>
@@ -1875,7 +1867,7 @@ function Page({
                   </button>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
                   <div className={card}>
                     <p className="text-xs text-muted-foreground">Deposited</p>
                     <p className="mt-1 break-words text-lg font-extrabold text-primary tabular-nums sm:text-xl">
@@ -1907,13 +1899,24 @@ function Page({
                       Balance left
                     </p>
                     <p className="mt-1 break-words text-lg font-extrabold text-primary tabular-nums sm:text-xl">
-                      {etb(selectedUser.balance)}
+                      {etb(memberDeposited - memberWithdrawn)}
                     </p>
                     <p className="mt-1 text-[11px] text-muted-foreground">
-                      Wallet balance
+                      Deposited minus withdrawn
                     </p>
                   </div>
                   <div className={card}>
+                    <p className="text-xs text-muted-foreground">
+                      Wallet balance
+                    </p>
+                    <p className="mt-1 break-words text-lg font-extrabold tabular-nums sm:text-xl">
+                      {etb(selectedUser.balance)}
+                    </p>
+                    <p className="mt-1 text-[11px] text-muted-foreground">
+                      Spendable now
+                    </p>
+                  </div>
+                  <div className={`${card} col-span-2 lg:col-span-1`}>
                     <p className="text-xs text-muted-foreground">
                       Active packages
                     </p>
