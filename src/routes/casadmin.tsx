@@ -1155,6 +1155,21 @@ function Page({
     selectedUser?.history
       .filter((h) => h.amount > 0 && h.type !== "Deposit")
       .reduce((sum, h) => sum + h.amount, 0) ?? 0;
+  // Money in, money out and what is left, so an admin can spot a member who
+  // withdraws without ever depositing. Processing payouts are called out
+  // separately instead of being silently counted as paid.
+  const memberDeposits = selectedUser?.deposits ?? [];
+  const memberDeposited = memberDeposits
+    .filter((d) => d.status === "Completed")
+    .reduce((sum, d) => sum + d.amount, 0);
+  const memberWithdrawalRows =
+    selectedUser?.history.filter((h) => h.type === "Withdrawal") ?? [];
+  const memberWithdrawn = memberWithdrawalRows
+    .filter((h) => h.status === "Completed")
+    .reduce((sum, h) => sum + Math.abs(h.amount), 0);
+  const memberWithdrawalProcessing = memberWithdrawalRows
+    .filter((h) => h.status === "Pending")
+    .reduce((sum, h) => sum + Math.abs(h.amount), 0);
 
   const loadMembers = async () => {
     const { data, error } = await supabase.rpc("get_admin_members");
@@ -1792,39 +1807,57 @@ function Page({
                   </button>
                 </div>
 
-                <div className="grid gap-3 sm:grid-cols-3">
+                <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                   <div className={card}>
-                    <p className="text-xs text-muted-foreground">Balance</p>
-                    <p className="mt-1 text-xl font-extrabold text-primary">
+                    <p className="text-xs text-muted-foreground">Deposited</p>
+                    <p className="mt-1 break-words text-lg font-extrabold text-primary tabular-nums sm:text-xl">
+                      {etb(memberDeposited)}
+                    </p>
+                    <p className="mt-1 text-[11px] text-muted-foreground">
+                      Completed CBE recharges
+                    </p>
+                  </div>
+                  <div className={card}>
+                    <p className="text-xs text-muted-foreground">Withdrawn</p>
+                    <p className="mt-1 break-words text-lg font-extrabold tabular-nums sm:text-xl">
+                      {etb(memberWithdrawn)}
+                    </p>
+                    <p
+                      className={`mt-1 text-[11px] ${
+                        memberWithdrawalProcessing > 0
+                          ? "font-bold text-warning"
+                          : "text-muted-foreground"
+                      }`}
+                    >
+                      {memberWithdrawalProcessing > 0
+                        ? `${etb(memberWithdrawalProcessing)} processing`
+                        : "Paid out"}
+                    </p>
+                  </div>
+                  <div className={card}>
+                    <p className="text-xs text-muted-foreground">
+                      Balance left
+                    </p>
+                    <p className="mt-1 break-words text-lg font-extrabold text-primary tabular-nums sm:text-xl">
                       {etb(selectedUser.balance)}
+                    </p>
+                    <p className="mt-1 text-[11px] text-muted-foreground">
+                      Wallet balance
                     </p>
                   </div>
                   <div className={card}>
                     <p className="text-xs text-muted-foreground">
                       Active packages
                     </p>
-                    <p className="mt-1 text-xl font-extrabold">
+                    <p className="mt-1 text-lg font-extrabold tabular-nums sm:text-xl">
                       {
                         selectedUser.purchases.filter(
                           (p) => p.status === "Approved",
                         ).length
                       }
                     </p>
-                  </div>
-                  <div className={card}>
-                    <p className="text-xs text-muted-foreground">
-                      Verified deposits
-                    </p>
-                    <p className="mt-1 text-xl font-extrabold">
-                      {etb(
-                        selectedUser.deposits.reduce(
-                          (sum, d) => sum + d.amount,
-                          0,
-                        ),
-                      )}
-                    </p>
                     <p className="mt-1 text-[11px] text-muted-foreground">
-                      CBE recharges only
+                      Approved purchases
                     </p>
                   </div>
                 </div>
