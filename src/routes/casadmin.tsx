@@ -592,6 +592,10 @@ function Page({
     id: string;
     url: string;
   } | null>(null);
+  const [activeOnly, setActiveOnly] = useState(false);
+  const [activePackageMap, setActivePackageMap] = useState<
+    Record<string, string[]>
+  >({});
   const [moneyTotals, setMoneyTotals] = useState<{
     deposited: number;
     withdrawn: number;
@@ -1101,6 +1105,7 @@ function Page({
     setTab(nextTab);
     setSelectedUserId(null);
     setMoreOpen(false);
+    setActiveOnly(false);
     // Land on the queue that actually needs attention instead of making the
     // admin hunt through every ledger sub-tab.
     if (nextTab === "transactions") {
@@ -1158,11 +1163,13 @@ function Page({
     },
   ];
   const previewTotal = preview.reduce((sum, row) => sum + row.amount, 0);
-  const filteredUsers = members.filter((u) =>
-    `${u.id} ${u.name} ${u.phone}`
-      .toLowerCase()
-      .includes(search.toLowerCase().trim()),
-  );
+  const filteredUsers = members
+    .filter((u) => !activeOnly || (activePackageMap[u.id]?.length ?? 0) > 0)
+    .filter((u) =>
+      `${u.id} ${u.name} ${u.phone}`
+        .toLowerCase()
+        .includes(search.toLowerCase().trim()),
+    );
   const selectedUser = members.find((u) => u.id === selectedUserId) ?? null;
   const otherCredits =
     selectedUser?.history
@@ -1183,6 +1190,23 @@ function Page({
   const memberWithdrawalProcessing = memberWithdrawalRows
     .filter((h) => h.status === "Pending")
     .reduce((sum, h) => sum + Math.abs(h.amount), 0);
+
+  /** Approved purchases per member, so the directory can name each VIP level. */
+  const loadActivePackageMap = async () => {
+    const { data, error } = await supabase
+      .from("purchases")
+      .select("user_id,package_id")
+      .eq("status", "approved");
+    if (error) return;
+    const map: Record<string, string[]> = {};
+    for (const row of data ?? []) {
+      const userId = String(row.user_id ?? "");
+      const packageId = String(row.package_id ?? "");
+      if (!userId || !packageId) continue;
+      (map[userId] ??= []).push(packageId);
+    }
+    setActivePackageMap(map);
+  };
 
   const loadMembers = async () => {
     const { data, error } = await supabase.rpc("get_admin_members");
@@ -1380,6 +1404,7 @@ function Page({
     await loadMembers();
     await loadMemberDetails(user.id);
     await loadLedgerHistory();
+    await loadActivePackageMap();
   };
 
   const loadOverviewStats = async () => {
@@ -1436,6 +1461,7 @@ function Page({
   useEffect(() => {
     void loadMembers();
     void loadOverviewStats();
+    void loadActivePackageMap();
   }, []);
 
   // Clear member-specific inputs whenever the admin opens a different member.
@@ -1626,9 +1652,10 @@ function Page({
                       v: activePackages.toLocaleString(),
                       s: "Approved purchases",
                       tint: "bg-tint-green",
-                      to: "appliances" as Tab,
+                      to: "users" as Tab,
                       targetTab: null,
                       targetStatus: null,
+                      activePackagesOnly: true,
                     },
                     {
                       i: Wallet,
@@ -1639,6 +1666,7 @@ function Page({
                       to: "transactions" as Tab,
                       targetTab: "deposits" as TxTab,
                       targetStatus: "pending" as TxStatus,
+                      activePackagesOnly: false,
                     },
                     {
                       i: ArrowUpRight,
@@ -1649,6 +1677,7 @@ function Page({
                       to: "transactions" as Tab,
                       targetTab: "withdrawals" as TxTab,
                       targetStatus: "pending" as TxStatus,
+                      activePackagesOnly: false,
                     },
                     {
                       i: ReceiptText,
@@ -1659,6 +1688,7 @@ function Page({
                       to: "transactions" as Tab,
                       targetTab: "deposits" as TxTab,
                       targetStatus: "failed" as TxStatus,
+                      activePackagesOnly: false,
                     },
                   ].map(
                     ({
@@ -1670,12 +1700,14 @@ function Page({
                       to,
                       targetTab,
                       targetStatus,
+                      activePackagesOnly,
                     }) => (
                       <button
                         key={l}
                         type="button"
                         onClick={() => {
                           setTab(to);
+                          setActiveOnly(activePackagesOnly);
                           if (targetTab && targetStatus) {
                             setTxTab(targetTab);
                             setTxStatus(targetStatus);
@@ -2138,6 +2170,22 @@ function Page({
                     Search by ID, name or phone. Select a member to open their
                     profile.
                   </p>
+                  {activeOnly && (
+                    <div className="mt-3 flex items-center justify-between gap-2 rounded-xl bg-tint-green px-3 py-2">
+                      <span className="text-xs font-bold text-primary">
+                        Showing {filteredUsers.length} member
+                        {filteredUsers.length === 1 ? "" : "s"} with an active
+                        package
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setActiveOnly(false)}
+                        className="shrink-0 rounded-lg bg-card px-2 py-1 text-[11px] font-bold"
+                      >
+                        Show all
+                      </button>
+                    </div>
+                  )}
                   <label className="mt-3 flex items-center gap-2 rounded-xl border bg-surface px-3">
                     <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
                     <input
@@ -2150,7 +2198,9 @@ function Page({
                   <div className="mt-3 divide-y">
                     {filteredUsers.length === 0 ? (
                       <p className="py-5 text-center text-sm text-muted-foreground">
-                        No members match “{search}”.
+                        {activeOnly
+                          ? "No member with an active package matches this search."
+                          : `No members match “${search}”.`}
                       </p>
                     ) : (
                       filteredUsers.map((u) => (
@@ -2172,6 +2222,24 @@ function Page({
                             <span className="text-xs text-muted-foreground">
                               {u.id} · {u.phone}
                             </span>
+                            {(activePackageMap[u.id]?.length ?? 0) > 0 && (
+                              <span className="mt-1 flex flex-wrap gap-1">
+                                {activePackageMap[u.id]?.map((packageId) => {
+                                  const pkg = packages.find(
+                                    (entry) => entry.id === packageId,
+                                  );
+                                  return (
+                                    <span
+                                      key={packageId}
+                                      className="rounded-full bg-tint-green px-2 py-0.5 text-[10px] font-bold text-primary"
+                                    >
+                                      VIP{pkg?.tier ?? "?"} ·{" "}
+                                      {pkg?.name ?? packageId}
+                                    </span>
+                                  );
+                                })}
+                              </span>
+                            )}
                           </span>
                           <span className="flex shrink-0 items-center gap-2">
                             <span
