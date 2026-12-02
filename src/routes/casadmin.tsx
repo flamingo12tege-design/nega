@@ -592,7 +592,20 @@ function Page({
     id: string;
     url: string;
   } | null>(null);
-  const [depositStats, setDepositStats] = useState({ users: 0, amount: 0 });
+  const [moneyTotals, setMoneyTotals] = useState<{
+    deposited: number;
+    withdrawn: number;
+    /** null until the server total loads; the render falls back to member rows. */
+    balance: number | null;
+    depositors: number;
+    payouts: number;
+  }>({
+    deposited: 0,
+    withdrawn: 0,
+    balance: null,
+    depositors: 0,
+    payouts: 0,
+  });
   const [activePackages, setActivePackages] = useState(0);
   const [pendingWithdrawals, setPendingWithdrawals] = useState<
     Array<{
@@ -1040,6 +1053,11 @@ function Page({
   );
   const moreActive = moreTabs.some((entry) => entry.k === tab);
   const ledgerBadge = pendingRecharges.length + pendingWithdrawals.length;
+  // Wallet balances are the truthful "left over" figure: they already account
+  // for approved withdrawals, package purchases and bonuses.
+  const balanceLeft =
+    moneyTotals.balance ??
+    members.reduce((sum, member) => sum + member.balance, 0);
   const completedDeposits = depositHistory.filter(
     (row) => row.status === "completed",
   );
@@ -1370,26 +1388,56 @@ function Page({
   };
 
   const loadOverviewStats = async () => {
-    const [{ data: deposits }, { count }] = await Promise.all([
-      supabase
-        .from("wallet_ledger")
-        .select("user_id,amount,type,status")
-        .in("type", ["deposit", "recharge"])
-        .eq("status", "completed"),
+    const [{ count }, totals] = await Promise.all([
       supabase
         .from("purchases")
         .select("id", { count: "exact", head: true })
         .eq("status", "approved"),
+      supabase.rpc("get_admin_money_totals"),
     ]);
-    const rows = (deposits ?? []).map((row) => ({
-      user_id: row.user_id,
-      amount: Math.abs(Number(row.amount) || 0),
-    }));
-    setDepositStats({
-      users: new Set(rows.map((row) => row.user_id)).size,
-      amount: rows.reduce((sum, row) => sum + row.amount, 0),
-    });
     setActivePackages(count ?? 0);
+
+    if (!totals.error && totals.data) {
+      const row = totals.data as Record<string, unknown>;
+      setMoneyTotals({
+        deposited: Math.abs(Number(row["deposited"] ?? 0)),
+        withdrawn: Math.abs(Number(row["withdrawn"] ?? 0)),
+        balance: Math.abs(Number(row["balance"] ?? 0)),
+        depositors: Number(row["depositors"] ?? 0),
+        payouts: Number(row["payouts"] ?? 0),
+      });
+      return;
+    }
+
+    // Fallback before ADMIN_MONEY_TOTALS.sql is run: sum what the browser can
+    // read. The balance is left unknown and filled from the member rows.
+    const [{ data: deposits }, { data: withdrawals }] = await Promise.all([
+      supabase
+        .from("wallet_ledger")
+        .select("user_id,amount")
+        .in("type", ["deposit", "recharge"])
+        .eq("status", "completed"),
+      supabase
+        .from("wallet_ledger")
+        .select("amount")
+        .eq("type", "withdrawal")
+        .eq("status", "completed"),
+    ]);
+    const depositRows = deposits ?? [];
+    const withdrawalRows = withdrawals ?? [];
+    setMoneyTotals({
+      deposited: depositRows.reduce(
+        (sum, row) => sum + Math.abs(Number(row.amount) || 0),
+        0,
+      ),
+      withdrawn: withdrawalRows.reduce(
+        (sum, row) => sum + Math.abs(Number(row.amount) || 0),
+        0,
+      ),
+      balance: null,
+      depositors: new Set(depositRows.map((row) => row.user_id)).size,
+      payouts: withdrawalRows.length,
+    });
   };
 
   useEffect(() => {
@@ -1520,40 +1568,60 @@ function Page({
                   </span>
                 </div>
 
-                {/* Featured money card: the headline number plus member context. */}
+                {/* Money in, money out, and what is still with members. */}
                 <div className="relative overflow-hidden rounded-3xl bg-primary p-5 text-primary-foreground shadow-card sm:p-6">
                   <div className="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-accent/20 blur-3xl" />
-                  <div className="relative flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="min-w-0">
-                      <p className="flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-[0.18em] text-accent">
-                        <ReceiptText className="h-4 w-4" />
-                        Total deposits
-                      </p>
-                      <p className="mt-2 break-words text-3xl font-extrabold tracking-tight tabular-nums sm:text-4xl">
-                        {etb(depositStats.amount)}
-                      </p>
-                      <p className="mt-1 text-xs text-primary-foreground/70">
-                        Confirmed recharge volume across all members
-                      </p>
-                    </div>
-                    <div className="grid grid-cols-2 gap-3 sm:w-auto sm:min-w-[15rem]">
+                  <div className="relative">
+                    <p className="flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-[0.18em] text-accent">
+                      <ReceiptText className="h-4 w-4" />
+                      Money flow
+                    </p>
+
+                    <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
                       <div className="rounded-2xl bg-white/10 p-3">
                         <p className="text-[11px] font-semibold text-primary-foreground/70">
-                          Deposited users
+                          Total deposited
                         </p>
-                        <p className="mt-1 text-xl font-extrabold text-accent tabular-nums">
-                          {depositStats.users.toLocaleString()}
+                        <p className="mt-1 break-words text-xl font-extrabold tracking-tight tabular-nums sm:text-2xl">
+                          {etb(moneyTotals.deposited)}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-primary-foreground/60">
+                          {moneyTotals.depositors.toLocaleString()} members
+                          deposited
                         </p>
                       </div>
+
                       <div className="rounded-2xl bg-white/10 p-3">
                         <p className="text-[11px] font-semibold text-primary-foreground/70">
-                          Members
+                          Total withdrawn
                         </p>
-                        <p className="mt-1 text-xl font-extrabold text-accent tabular-nums">
-                          {members.length.toLocaleString()}
+                        <p className="mt-1 break-words text-xl font-extrabold tracking-tight tabular-nums sm:text-2xl">
+                          {etb(moneyTotals.withdrawn)}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-primary-foreground/60">
+                          {moneyTotals.payouts.toLocaleString()} approved
+                          payouts
+                        </p>
+                      </div>
+
+                      <div className="col-span-2 rounded-2xl bg-white/10 p-3 ring-1 ring-accent/40 sm:col-span-1">
+                        <p className="text-[11px] font-semibold text-primary-foreground/70">
+                          Balance left
+                        </p>
+                        <p className="mt-1 break-words text-xl font-extrabold tracking-tight text-accent tabular-nums sm:text-2xl">
+                          {etb(balanceLeft)}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-primary-foreground/60">
+                          Still in member wallets
                         </p>
                       </div>
                     </div>
+
+                    <p className="mt-3 text-[11px] text-primary-foreground/60">
+                      {members.length.toLocaleString()} members · balance left
+                      already accounts for approved withdrawals, package
+                      purchases and bonuses.
+                    </p>
                   </div>
                 </div>
 
