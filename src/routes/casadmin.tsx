@@ -994,6 +994,7 @@ function Page({
     toast.success("Deposit approved and balance credited");
     await loadPendingRecharges();
     await loadLedgerHistory();
+    await loadOverviewStats();
   };
 
   const rejectRecharge = async (id: string) => {
@@ -1008,6 +1009,7 @@ function Page({
     toast("Deposit rejected");
     await loadPendingRecharges();
     await loadLedgerHistory();
+    await loadOverviewStats();
   };
 
   const approveWithdrawal = async (id: string) => {
@@ -1024,6 +1026,7 @@ function Page({
     toast.success("Withdrawal approved and balance updated");
     await loadPendingWithdrawals();
     await loadLedgerHistory();
+    await loadOverviewStats();
   };
 
   const rejectWithdrawal = async (id: string) => {
@@ -1040,6 +1043,7 @@ function Page({
     toast("Withdrawal rejected");
     await loadPendingWithdrawals();
     await loadLedgerHistory();
+    await loadOverviewStats();
   };
 
   const pendingPurchases = purchases.filter((p) => p.status === "Pending");
@@ -1460,9 +1464,14 @@ function Page({
 
   useEffect(() => {
     void loadMembers();
-    void loadOverviewStats();
     void loadActivePackageMap();
   }, []);
+
+  // Money totals must be re-read every time the Overview is opened: approving
+  // a withdrawal changes them, and the admin expects the card to reflect it.
+  useEffect(() => {
+    if (tab === "analytics") void loadOverviewStats();
+  }, [tab]);
 
   // Clear member-specific inputs whenever the admin opens a different member.
   useEffect(() => {
