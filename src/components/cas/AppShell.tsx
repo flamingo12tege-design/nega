@@ -39,7 +39,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               className={`flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-all duration-200 ${
                 active(to)
                   ? "bg-sidebar-primary text-sidebar-primary-foreground shadow-sm"
-                  : "hover:translate-x-1 hover:bg-sidebar-accent"
+                  : "text-sidebar-foreground/85 hover:translate-x-1 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
               }`}
             >
               <Icon className="h-5 w-5" /> {label}
@@ -65,7 +65,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   className={`grid h-8 w-12 place-items-center rounded-full transition-all duration-300 ${
                     on
                       ? "scale-105 bg-accent text-accent-foreground shadow-card"
-                      : "text-primary"
+                      : "text-muted-foreground"
                   }`}
                 >
                   <Icon className="h-5 w-5" strokeWidth={on ? 2.4 : 2} />

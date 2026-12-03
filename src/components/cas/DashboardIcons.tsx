@@ -7,8 +7,8 @@ import type { ReactNode } from "react";
 
 type IconProps = { className?: string | undefined };
 
-const NAVY = "#102B4C";
-const NAVY_DARK = "#0A1E36";
+const NAVY = "#0B2855";
+const NAVY_DARK = "#071E40";
 const ORANGE = "#FF9418";
 const ORANGE_LIGHT = "#FFC46B";
 const PAPER = "#FFFFFF";

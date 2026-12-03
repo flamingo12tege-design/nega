@@ -55,53 +55,52 @@
 
 :root {
   /* Bump to force a fresh stylesheet filename after CDN cache refreshes. */
-  --cas-asset-version: 3;
+  --cas-asset-version: 4;
   --radius: 1rem;
-  /* CAS navy #092653, orange #FF9015 */
-  --background: oklch(1 0 0);
-  --surface: oklch(0.975 0.004 250);
-  --foreground: oklch(0.24 0.07 260);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.24 0.07 260);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.24 0.07 260);
-  --primary: oklch(0.27 0.09 260);
-  --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.955 0.008 250);
-  --secondary-foreground: oklch(0.27 0.09 260);
-  --muted: oklch(0.965 0.006 250);
-  --muted-foreground: oklch(0.52 0.03 258);
-  --accent: oklch(0.76 0.17 60);
-  --accent-foreground: oklch(0.22 0.06 260);
-  --destructive: oklch(0.6 0.22 27);
-  --destructive-foreground: oklch(0.99 0 0);
-  --success: oklch(0.62 0.15 155);
-  --success-foreground: oklch(0.99 0 0);
-  --warning: oklch(0.78 0.15 75);
-  --border: oklch(0.92 0.01 255);
-  --input: oklch(0.92 0.01 255);
-  --ring: oklch(0.76 0.17 60);
-  --chart-1: oklch(0.27 0.09 260);
-  --chart-2: oklch(0.76 0.17 60);
-  --chart-3: oklch(0.5 0.1 250);
-  --chart-4: oklch(0.62 0.15 155);
-  --chart-5: oklch(0.85 0.1 70);
-  --sidebar: oklch(0.27 0.09 260);
-  --sidebar-foreground: oklch(0.95 0.01 250);
-  --sidebar-primary: oklch(0.76 0.17 60);
-  --sidebar-primary-foreground: oklch(0.22 0.06 260);
-  --sidebar-accent: oklch(0.33 0.09 260);
-  --sidebar-accent-foreground: oklch(0.99 0 0);
-  --sidebar-border: oklch(0.35 0.07 260);
-  --sidebar-ring: oklch(0.76 0.17 60);
+  /* CAS design system: navy #0B2855, orange #FF9418, page #F5F7FA. */
+  --background: #f5f7fa;
+  --surface: #ffffff;
+  --foreground: #0b2855;
+  --card: #ffffff;
+  --card-foreground: #0b2855;
+  --popover: #ffffff;
+  --popover-foreground: #0b2855;
+  --primary: #0b2855;
+  --primary-foreground: #ffffff;
+  --secondary: #eef2f7;
+  --secondary-foreground: #0b2855;
+  --muted: #f1f5f9;
+  --muted-foreground: #64748b;
+  --accent: #ff9418;
+  --accent-foreground: #0b2855;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --success: #16a34a;
+  --success-foreground: #ffffff;
+  --warning: #f59e0b;
+  --border: #e2e8f0;
+  --input: #e2e8f0;
+  --ring: #ff9418;
+  --chart-1: #0b2855;
+  --chart-2: #ff9418;
+  --chart-3: #3b5c8a;
+  --chart-4: #16a34a;
+  --chart-5: #f7b45c;
+  --sidebar: #0b2855;
+  --sidebar-foreground: #e2e8f0;
+  --sidebar-primary: #ff9418;
+  --sidebar-primary-foreground: #0b2855;
+  --sidebar-accent: #16375f;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #1e4067;
+  --sidebar-ring: #ff9418;
   --shadow-card-v:
-    0 1px 2px oklch(0.27 0.09 260 / 0.04),
-    0 8px 24px -12px oklch(0.27 0.09 260 / 0.18);
-  --shadow-lift-v: 0 20px 40px -20px oklch(0.27 0.09 260 / 0.35);
+    0 1px 2px rgb(11 40 85 / 0.04), 0 8px 24px -14px rgb(11 40 85 / 0.16);
+  --shadow-lift-v: 0 18px 36px -20px rgb(11 40 85 / 0.32);
   --hero-scrim: linear-gradient(
     180deg,
-    oklch(0.2 0.07 260 / 0) 20%,
-    oklch(0.2 0.07 260 / 0.88) 100%
+    rgb(11 40 85 / 0) 20%,
+    rgb(11 40 85 / 0.88) 100%
   );
 }
 
@@ -114,7 +113,7 @@
     scroll-behavior: smooth;
   }
   body {
-    background-color: var(--color-surface);
+    background-color: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--font-sans);
     overscroll-behavior-y: none;
@@ -136,7 +135,7 @@
   input:focus-visible,
   select:focus-visible,
   textarea:focus-visible {
-    outline: 3px solid oklch(0.76 0.17 60 / 0.45);
+    outline: 3px solid rgb(255 148 24 / 0.45);
     outline-offset: 2px;
   }
   img {
@@ -215,14 +214,15 @@
 :root {
   --auth-scrim: linear-gradient(
     180deg,
-    oklch(0.2 0.07 260 / 0.15) 0%,
-    oklch(0.2 0.07 260 / 0.25) 45%,
-    oklch(0.18 0.07 260 / 0.92) 100%
+    rgb(11 40 85 / 0.15) 0%,
+    rgb(11 40 85 / 0.25) 45%,
+    rgb(7 30 64 / 0.92) 100%
   );
-  --tint-orange: oklch(0.93 0.05 60);
-  --tint-green: oklch(0.93 0.06 150);
-  --tint-violet: oklch(0.92 0.04 290);
-  --tint-rose: oklch(0.92 0.05 15);
+  /* Soft, on-brand surfaces for icons and status blocks. */
+  --tint-orange: #fff1e0;
+  --tint-green: #e7f8ee;
+  --tint-navy: #e8eef6;
+  --tint-rose: #fdeaea;
 }
 @utility auth-scrim {
   background-image: var(--auth-scrim);
@@ -230,7 +230,7 @@
 @theme inline {
   --color-tint-orange: var(--tint-orange);
   --color-tint-green: var(--tint-green);
-  --color-tint-violet: var(--tint-violet);
+  --color-tint-navy: var(--tint-navy);
   --color-tint-rose: var(--tint-rose);
 }
 

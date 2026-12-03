@@ -123,7 +123,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         },
         // Sensitive pages must never leak their full URL through the Referer header.
         { name: "referrer", content: "no-referrer" },
-        { name: "theme-color", content: "#092653" },
+        { name: "theme-color", content: "#0B2855" },
         { title: "CAS — Home Appliances" },
         {
           name: "description",

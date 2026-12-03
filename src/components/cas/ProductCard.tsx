@@ -10,9 +10,10 @@ export function ProductCard({ a }: { a: Appliance }) {
     <Link
       to="/appliances/$id"
       params={{ id: a.id }}
-      className="press group flex h-full flex-col overflow-hidden rounded-[22px] border border-border bg-card shadow-card transition-transform duration-200 hover:-translate-y-0.5"
+      className="press group flex h-full flex-col overflow-hidden rounded-[20px] border border-border bg-card shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lift"
     >
-      <div className="relative aspect-square overflow-hidden bg-surface p-3">
+      {/* Fixed square media keeps every card's image the same size in the grid. */}
+      <div className="relative aspect-square overflow-hidden bg-secondary/50 p-4">
         <img
           src={a.image}
           alt={a.name}
@@ -20,7 +21,7 @@ export function ProductCard({ a }: { a: Appliance }) {
           decoding="async"
           width={816}
           height={816}
-          className="h-full w-full object-contain transition-transform duration-500 group-hover:scale-[1.04]"
+          className="h-full w-full object-contain transition-transform duration-500 group-hover:scale-[1.03]"
         />
         {locked && (
           <div className="absolute inset-0 grid place-items-center bg-primary/55 backdrop-blur-[2px]">
@@ -29,37 +30,43 @@ export function ProductCard({ a }: { a: Appliance }) {
             </span>
           </div>
         )}
-        <span className="absolute left-2.5 top-2.5 z-10 rounded-full bg-primary px-2 py-1 text-[10px] font-extrabold text-primary-foreground shadow-sm">
+        <span className="absolute left-3 top-3 z-10 rounded-full bg-primary px-2.5 py-1 text-[10px] font-extrabold text-primary-foreground shadow-sm">
           VIP {a.tier}
         </span>
       </div>
 
-      <div className="flex flex-1 flex-col p-3.5">
+      <div className="flex flex-1 flex-col p-4">
         <h3 className="line-clamp-1 text-[15px] font-bold leading-tight text-primary">
           {a.name}
         </h3>
-        <p className="mt-1 line-clamp-2 min-h-[2.1rem] text-xs leading-4 text-muted-foreground">
+        <p className="mt-1 line-clamp-2 min-h-[2.3rem] text-xs leading-[1.15rem] text-muted-foreground">
           {a.short}
         </p>
-        <p className="mt-2.5 text-lg font-extrabold tracking-tight text-primary">
-          {etb(a.price)}
-        </p>
-        <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[11px] font-semibold text-muted-foreground">
-          <span className="font-extrabold text-accent">
-            {etb(Math.round(a.dailyPayout))}
-          </span>
-          daily · {rewardRules.packageDurationDays} days
-        </p>
 
-        {locked ? (
-          <span className="mt-auto flex items-center justify-center gap-1 rounded-2xl bg-muted py-2.5 text-xs font-bold text-muted-foreground">
-            <Lock className="h-3 w-3" /> Locked
-          </span>
-        ) : (
-          <span className="mt-auto rounded-2xl bg-accent py-2.5 text-center text-xs font-extrabold text-accent-foreground">
-            Buy Now
-          </span>
-        )}
+        <div className="mt-3">
+          <p className="text-lg font-extrabold tracking-tight text-primary">
+            {etb(a.price)}
+          </p>
+          <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[11px] font-semibold text-muted-foreground">
+            <span className="font-extrabold text-accent">
+              {etb(Math.round(a.dailyPayout))}
+            </span>
+            daily · {rewardRules.packageDurationDays} days
+          </p>
+        </div>
+
+        {/* Separate the price block from the CTA so the button never feels cramped. */}
+        <div className="mt-auto pt-4">
+          {locked ? (
+            <span className="flex items-center justify-center gap-1 rounded-2xl bg-muted py-2.5 text-xs font-bold text-muted-foreground">
+              <Lock className="h-3 w-3" /> Locked
+            </span>
+          ) : (
+            <span className="block rounded-2xl bg-accent py-2.5 text-center text-xs font-extrabold text-accent-foreground">
+              Buy Now
+            </span>
+          )}
+        </div>
       </div>
     </Link>
   );

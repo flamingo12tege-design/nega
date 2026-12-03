@@ -58,12 +58,13 @@ function Page() {
   const spinsError = spinStatus?.error ?? null;
 
   // ETB 2,000 is a rare members-only slice; the server controls the odds.
+  // Colours stay inside the CAS navy / orange / success / warning family.
   const segments = [
-    { label: "ETB 10", color: "#0e7a4a" },
-    { label: "Try again", color: "#7c3aed" },
+    { label: "ETB 10", color: "#16a34a" },
+    { label: "Try again", color: "#64748b" },
     { label: "ETB 20", color: "#f59e0b" },
-    { label: "ETB 30", color: "#2563eb" },
-    { label: "ETB 40", color: "#db2777" },
+    { label: "ETB 30", color: "#0b2855" },
+    { label: "ETB 40", color: "#dc2626" },
     { label: "ETB 50", color: "#b45309" },
     ...(jackpotUnlocked ? [{ label: "ETB 2,000", color: "#eab308" }] : []),
   ];
@@ -262,7 +263,7 @@ function Page() {
               </div>
 
               {/* Center hub */}
-              <div className="absolute left-1/2 top-1/2 z-10 grid h-[86px] w-[86px] -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-[6px] border-[#f5d477] bg-gradient-to-b from-[#0e7a4a] to-[#075c36] shadow-[0_6px_14px_rgba(0,0,0,0.45),inset_0_2px_4px_rgba(255,255,255,0.25)]">
+              <div className="absolute left-1/2 top-1/2 z-10 grid h-[86px] w-[86px] -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-[6px] border-[#f5d477] bg-gradient-to-b from-[#FF9418] to-[#F7930B] shadow-[0_6px_14px_rgba(0,0,0,0.45),inset_0_2px_4px_rgba(255,255,255,0.25)]">
                 <RotateCw className="h-7 w-7 text-white" />
               </div>
             </div>
@@ -272,7 +273,7 @@ function Page() {
             type="button"
             onClick={spin}
             disabled={spinning || spinsLoading || spinsAvailable <= 0}
-            className="press mt-6 flex items-center gap-2 rounded-full bg-gradient-to-b from-[#0e7a4a] to-[#075c36] px-9 py-3.5 font-bold text-white shadow-[0_6px_16px_rgba(14,122,74,0.35)] disabled:opacity-60"
+            className="press mt-6 flex items-center gap-2 rounded-full bg-primary px-9 py-3.5 font-bold text-primary-foreground shadow-lift transition hover:bg-primary/90 disabled:opacity-60"
           >
             {spinning ? (
               <RotateCw className="h-4 w-4 animate-spin" />
@@ -322,7 +323,7 @@ function Page() {
             )}
 
             {spinError && (
-              <p className="max-w-xs text-center text-xs font-semibold text-red-600">
+              <p className="max-w-xs text-center text-xs font-semibold text-destructive">
                 {spinError}
               </p>
             )}

@@ -19,7 +19,7 @@ export function FreeTaskGiftIcon({ className }: IconProps) {
           gradientUnits="userSpaceOnUse"
         >
           <stop stopColor="#1E3C61" />
-          <stop offset="1" stopColor="#092653" />
+          <stop offset="1" stopColor="#0B2855" />
         </linearGradient>
         <linearGradient
           id="cas-gift-lid"
@@ -44,7 +44,7 @@ export function FreeTaskGiftIcon({ className }: IconProps) {
           <stop offset="1" stopColor="#F7930B" />
         </linearGradient>
       </defs>
-      <ellipse cx="32" cy="56" rx="20" ry="3.5" fill="#092653" opacity="0.16" />
+      <ellipse cx="32" cy="56" rx="20" ry="3.5" fill="#0B2855" opacity="0.16" />
       <rect
         x="13"
         y="26"
@@ -136,7 +136,7 @@ export function WithdrawTileIcon({ className }: IconProps) {
       fill="none"
       aria-hidden="true"
     >
-      <rect x="5" y="13" width="31" height="25" rx="6" fill="#102B4C" />
+      <rect x="5" y="13" width="31" height="25" rx="6" fill="#0B2855" />
       <path d="M11 8h19a6 6 0 0 1 6 6v3H5v-3a6 6 0 0 1 6-6Z" fill="#FFC46B" />
       <path d="M5 18h31" stroke="#1E3C61" strokeWidth="1.6" />
       <rect x="9" y="27" width="12" height="3.2" rx="1.6" fill="#3B5A7D" />

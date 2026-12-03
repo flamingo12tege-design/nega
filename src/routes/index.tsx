@@ -87,7 +87,7 @@ function Hero() {
               loading={idx === 0 ? "eager" : "lazy"}
               className="absolute inset-0 h-full w-full object-cover object-[center_45%]"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#102B4C]/95 via-[#102B4C]/45 to-transparent" />
+            <div className="absolute inset-0 bg-gradient-to-t from-primary/95 via-primary/45 to-transparent" />
             <div className="absolute inset-x-0 bottom-0 p-4 sm:p-6">
               <h2 className="max-w-sm text-lg font-extrabold leading-tight text-white sm:text-2xl">
                 {s.title}
@@ -97,7 +97,7 @@ function Hero() {
               </p>
               <Link
                 to={s.to}
-                className="press mt-3 inline-flex items-center rounded-full bg-[#FF9418] px-4 py-2 text-xs font-extrabold text-[#102B4C] shadow-card transition-transform active:scale-95"
+                className="press mt-3 inline-flex items-center rounded-full bg-accent px-4 py-2 text-xs font-extrabold text-primary shadow-card transition-transform active:scale-95"
               >
                 {s.cta}
               </Link>
@@ -112,7 +112,7 @@ function Hero() {
             aria-label={`Slide ${idx + 1}`}
             onClick={() => setI(idx)}
             className={`h-1.5 rounded-full transition-all duration-300 ${
-              i === idx ? "w-6 bg-[#FF9418]" : "w-1.5 bg-[#102B4C]/20"
+              i === idx ? "w-6 bg-accent" : "w-1.5 bg-primary/20"
             }`}
           />
         ))}
@@ -163,7 +163,7 @@ function Home() {
         </Link>
         <Link
           to="/withdraw"
-          className="press flex min-h-[56px] items-center justify-center gap-2.5 rounded-2xl bg-[#FF9418] text-base font-bold text-primary shadow-card transition-transform duration-200 active:scale-[0.98]"
+          className="press flex min-h-[56px] items-center justify-center gap-2.5 rounded-2xl bg-accent text-base font-bold text-primary shadow-card transition-transform duration-200 active:scale-[0.98]"
         >
           <WithdrawTileIcon className="h-8 w-8 shrink-0" />
           Withdraw
@@ -187,7 +187,7 @@ function Home() {
         ))}
       </div>
 
-      <div className="mx-5 mt-5 flex items-center gap-3 overflow-hidden rounded-[24px] border border-[#F0D9B5] bg-[#FFF6E8] p-4 shadow-card">
+      <div className="mx-5 mt-5 flex items-center gap-3 overflow-hidden rounded-[24px] border border-accent/25 bg-tint-orange p-4 shadow-card">
         <div className="relative h-24 w-16 shrink-0 -rotate-6 rounded-[14px] border-[3px] border-primary bg-white shadow-card">
           <span className="absolute inset-x-2 top-2 h-1.5 rounded-full bg-primary/25" />
           <img
@@ -195,7 +195,7 @@ function Home() {
             alt="CAS"
             className="absolute inset-x-2 top-8 mx-auto h-6 w-auto object-contain"
           />
-          <span className="absolute inset-x-2 bottom-2 h-2 rounded-full bg-[#FF9418]/35" />
+          <span className="absolute inset-x-2 bottom-2 h-2 rounded-full bg-accent/35" />
           <span className="absolute -bottom-2 -right-2 grid h-8 w-8 place-items-center rounded-full bg-primary text-white shadow-card">
             <Download className="h-4 w-4" />
           </span>

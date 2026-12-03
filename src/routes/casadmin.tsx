@@ -1683,7 +1683,7 @@ function Page({
                       l: "Pending withdrawals",
                       v: pendingWithdrawals.length.toLocaleString(),
                       s: "Awaiting approval",
-                      tint: "bg-tint-violet",
+                      tint: "bg-tint-navy",
                       to: "transactions" as Tab,
                       targetTab: "withdrawals" as TxTab,
                       targetStatus: "pending" as TxStatus,
@@ -2989,7 +2989,7 @@ function Page({
               <div className="mt-1 flex items-center gap-3">
                 <span
                   className={`grid h-10 w-10 shrink-0 place-items-center rounded-2xl text-primary ${
-                    txTab === "deposits" ? "bg-tint-orange" : "bg-tint-violet"
+                    txTab === "deposits" ? "bg-tint-orange" : "bg-tint-navy"
                   }`}
                 >
                   {txTab === "deposits" ? (
@@ -3375,7 +3375,7 @@ function Page({
                                 </span>
                               )}
                               {row.approvalSource === "admin" && (
-                                <span className="rounded-full bg-tint-violet px-2 py-0.5 text-[10px] font-bold text-primary">
+                                <span className="rounded-full bg-tint-navy px-2 py-0.5 text-[10px] font-bold text-primary">
                                   Admin approved
                                 </span>
                               )}
