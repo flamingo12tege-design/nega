@@ -626,53 +626,6 @@ function Page() {
         </section>
 
         <section className="rounded-[24px] bg-card p-5 shadow-card">
-          <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-muted-foreground">
-            How to pay
-          </p>
-          <h2 className="mt-1 text-lg font-extrabold tracking-tight text-primary">
-            Three quick steps
-          </h2>
-
-          <ol className="mt-4">
-            {[
-              {
-                title: "Send the exact amount",
-                body: `Transfer ${etb(amount)} from your CBE account to the account above.`,
-              },
-              {
-                title: "Keep your confirmation",
-                body: "Save the SMS confirmation or take a screenshot of the receipt.",
-              },
-              {
-                title: "Submit your proof",
-                body: "Upload the screenshot or enter the FT reference below.",
-              },
-            ].map((step, index, all) => (
-              <li
-                key={step.title}
-                className="relative flex gap-3 pb-4 last:pb-0"
-              >
-                {index < all.length - 1 && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute left-[15px] top-8 h-[calc(100%-1.5rem)] w-px bg-border"
-                  />
-                )}
-                <span className="relative z-10 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-secondary text-xs font-extrabold text-primary">
-                  {index + 1}
-                </span>
-                <div className="min-w-0 pt-0.5">
-                  <p className="text-sm font-bold text-primary">{step.title}</p>
-                  <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
-                    {step.body}
-                  </p>
-                </div>
-              </li>
-            ))}
-          </ol>
-        </section>
-
-        <section className="rounded-[24px] bg-card p-5 shadow-card">
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-muted-foreground">
