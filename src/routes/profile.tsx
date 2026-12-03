@@ -2,8 +2,6 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import {
-  ArrowDownToLine,
-  ArrowUpFromLine,
   Bell,
   Check,
   ChevronRight,
@@ -309,27 +307,10 @@ function WalletStats({
             <p className="mt-1 break-words text-[26px] font-extrabold leading-tight tracking-tight tabular-nums">
               {etb(Math.round(wallet.balance))}
             </p>
-            <p className="mt-1 text-[11px] text-primary-foreground/60">
-              Ready for your next package or payout
-            </p>
           </div>
           <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-accent/15 text-accent">
             <Wallet className="h-5 w-5" />
           </span>
-        </div>
-        <div className="relative mt-4 grid grid-cols-2 gap-2">
-          <Link
-            to="/recharge"
-            className="press flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-accent text-sm font-extrabold text-accent-foreground transition-colors hover:bg-accent/90"
-          >
-            <ArrowDownToLine className="h-4 w-4" /> Recharge
-          </Link>
-          <Link
-            to="/withdraw"
-            className="press flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-white/10 text-sm font-bold text-white ring-1 ring-white/15 transition-colors hover:bg-white/15"
-          >
-            <ArrowUpFromLine className="h-4 w-4" /> Withdraw
-          </Link>
         </div>
       </div>
 
