@@ -2,14 +2,18 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import {
+  AlertCircle,
   Bell,
   Check,
+  CheckCircle2,
   ChevronRight,
   Clock3,
   Info,
   Landmark,
   LifeBuoy,
+  Loader2,
   LogOut,
+  Pencil,
   PiggyBank,
   ReceiptText,
   ShieldCheck,
@@ -18,7 +22,7 @@ import {
   Users,
   Wallet,
 } from "lucide-react";
-import { fmtDate, etb, maskAccount } from "@/lib/format";
+import { fmtDate, etb } from "@/lib/format";
 import { actions, useStore } from "@/lib/store";
 import { Logo } from "@/components/cas/Logo";
 import { supabase } from "@/lib/supabase";
@@ -37,6 +41,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import avatarIcon from "@/assets/avatar.webp";
+import cbeLogo from "@/assets/cbe-logo.png";
 
 export const Route = createFileRoute("/profile")({
   head: () => ({
@@ -463,7 +468,19 @@ function PayoutAccount() {
   const profileQuery = useProfile(userId);
   const saved = useStore((s) => s.payoutAccount);
   const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(saved);
+  const [touched, setTouched] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const isValid = /^\d{13}$/.test(value);
+  const showError = touched && !isValid;
+  const masked = `${"•".repeat(Math.max(0, saved.length - 4))}${saved.slice(-4)}`;
+  const inputTone = showError
+    ? "border-destructive/60 focus-within:ring-destructive/15"
+    : isValid
+      ? "border-success/60 focus-within:ring-success/15"
+      : "border-border focus-within:border-accent focus-within:ring-accent/15";
 
   // Restore the saved account from the shared profile query.
   useEffect(() => {
@@ -476,80 +493,231 @@ function PayoutAccount() {
     setValue(account);
   }, [profileQuery.data?.payout_account]);
 
-  const save = async () => {
-    if (!/^\d{13}$/.test(value)) {
-      toast.error("Enter a valid 13-digit CBE account number");
-      return;
-    }
-    const { error } = await supabase.rpc("set_payout_account", {
-      p_account: value,
-    });
-    if (
-      error &&
-      !/could not find the function|does not exist/i.test(error.message)
-    ) {
-      toast.error("Could not save bank account", {
-        description: error.message,
-      });
-      return;
-    }
-    actions.setPayoutAccount(value);
-    if (userId)
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.profile(userId),
-      });
-    setOpen(false);
-    toast.success("Bank account saved", {
-      description: "Your CBE account details are attached.",
+  const toggle = () => {
+    setOpen((prev) => {
+      const next = !prev;
+      if (!next) {
+        setEditing(false);
+        setTouched(false);
+        setValue(saved);
+      }
+      return next;
     });
   };
+
+  const save = async () => {
+    setTouched(true);
+    if (saving || !isValid) return;
+    setSaving(true);
+    try {
+      const { error } = await supabase.rpc("set_payout_account", {
+        p_account: value,
+      });
+      if (
+        error &&
+        !/could not find the function|does not exist/i.test(error.message)
+      ) {
+        toast.error("Could not save bank account", {
+          description: error.message,
+        });
+        return;
+      }
+      actions.setPayoutAccount(value);
+      if (userId)
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.profile(userId),
+        });
+      setEditing(false);
+      setTouched(false);
+      toast.success("Bank account saved", {
+        description: "Your CBE account details are attached.",
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const showForm = !saved || editing;
 
   return (
     <div>
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={toggle}
+        aria-expanded={open}
         className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-muted"
       >
         <MenuIcon icon={Landmark} />
-        <span className="flex-1">
+        <span className="min-w-0 flex-1">
           <span className="block text-sm font-semibold text-primary">
             Bank Account
           </span>
-          <span className="block text-xs text-muted-foreground">
-            {saved
-              ? `CBE ${maskAccount(saved)}`
-              : "Attach your CBE payout account"}
+          <span className="block truncate text-xs text-muted-foreground">
+            {saved ? `CBE ${masked}` : "Attach your CBE payout account"}
           </span>
         </span>
-        {saved ? (
-          <Check className="h-4 w-4 text-success" />
-        ) : (
-          <ChevronRight className="h-4 w-4 text-muted-foreground" />
+        {saved && (
+          <span className="flex shrink-0 items-center gap-1 rounded-full bg-tint-green px-2 py-0.5 text-[10px] font-bold text-success">
+            <Check className="h-3 w-3" /> Saved
+          </span>
         )}
+        <ChevronRight
+          className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200 ${
+            open ? "rotate-90" : ""
+          }`}
+        />
       </button>
+
       {open && (
-        <div className="border-t px-4 py-4">
-          <label className="block">
-            <span className="text-sm font-semibold">CBE account number</span>
-            <input
-              inputMode="numeric"
-              maxLength={13}
-              value={value}
-              onChange={(e) =>
-                setValue(e.target.value.replace(/\D/g, "").slice(0, 13))
-              }
-              placeholder="13-digit CBE account"
-              className="mt-2 w-full rounded-xl border bg-surface px-3 py-3 text-sm font-bold outline-none focus:border-accent"
-            />
-          </label>
-          <button
-            type="button"
-            onClick={save}
-            className="press mt-3 w-full rounded-xl bg-accent py-3 text-sm font-bold text-accent-foreground"
-          >
-            Save Bank Account
-          </button>
+        <div className="fade border-t border-border bg-surface/60 px-4 py-4">
+          {showForm ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void save();
+              }}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-sm font-bold text-primary">
+                    CBE payout account
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    Withdrawals are sent to this account.
+                  </p>
+                </div>
+                {saved && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditing(false);
+                      setValue(saved);
+                      setTouched(false);
+                    }}
+                    className="shrink-0 text-xs font-bold text-muted-foreground transition-colors hover:text-primary"
+                  >
+                    Cancel
+                  </button>
+                )}
+              </div>
+
+              <label className="mt-3 block">
+                <span className="sr-only">CBE account number</span>
+                <span
+                  className={`flex items-center gap-2 rounded-2xl border bg-card px-3 transition-all duration-200 focus-within:ring-2 ${inputTone}`}
+                >
+                  <img
+                    src={cbeLogo}
+                    alt=""
+                    aria-hidden="true"
+                    className="h-5 w-5 shrink-0 object-contain"
+                  />
+                  <input
+                    inputMode="numeric"
+                    autoComplete="off"
+                    maxLength={13}
+                    value={value}
+                    onChange={(e) =>
+                      setValue(e.target.value.replace(/\D/g, "").slice(0, 13))
+                    }
+                    onBlur={() => setTouched(true)}
+                    placeholder="13-digit CBE account number"
+                    aria-invalid={showError}
+                    className="min-w-0 flex-1 bg-transparent py-3.5 text-sm font-bold tracking-[0.08em] outline-none placeholder:font-normal placeholder:tracking-normal placeholder:text-muted-foreground/70"
+                  />
+                  {isValid && (
+                    <Check
+                      className="h-4 w-4 shrink-0 text-success"
+                      strokeWidth={3}
+                    />
+                  )}
+                </span>
+              </label>
+
+              <div className="mt-2 flex items-start justify-between gap-3">
+                <p
+                  aria-live="polite"
+                  className={`flex items-center gap-1.5 text-[11px] transition-colors ${
+                    showError
+                      ? "text-destructive"
+                      : isValid
+                        ? "text-success"
+                        : "text-muted-foreground"
+                  }`}
+                >
+                  {showError ? (
+                    <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                  ) : isValid ? (
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                  ) : null}
+                  {showError
+                    ? value.length === 0
+                      ? "Enter your 13-digit CBE account number."
+                      : `Enter all 13 digits — ${13 - value.length} more needed.`
+                    : isValid
+                      ? "Valid CBE account number."
+                      : "Numbers only · exactly 13 digits."}
+                </p>
+                <span
+                  className={`shrink-0 text-[11px] font-bold tabular-nums ${
+                    isValid ? "text-success" : "text-muted-foreground"
+                  }`}
+                >
+                  {value.length}/13
+                </span>
+              </div>
+
+              <button
+                type="submit"
+                disabled={!isValid || saving}
+                className={`press mt-3 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl text-sm font-extrabold transition-all duration-200 ${
+                  isValid && !saving
+                    ? "bg-accent text-accent-foreground shadow-[0_14px_28px_-16px_rgba(255,148,24,0.9)] hover:bg-accent/90"
+                    : "cursor-not-allowed bg-secondary text-muted-foreground"
+                }`}
+              >
+                {saving ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" /> Saving...
+                  </>
+                ) : saved ? (
+                  "Update Bank Account"
+                ) : (
+                  "Save Bank Account"
+                )}
+              </button>
+            </form>
+          ) : (
+            <div className="space-y-3">
+              <div className="flex items-center gap-3 rounded-2xl border border-success/25 bg-tint-green p-3.5">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-success shadow-card">
+                  <Check className="h-5 w-5" strokeWidth={2.6} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+                    Saved CBE account
+                  </p>
+                  <p className="mt-0.5 truncate font-mono text-sm font-bold tracking-[0.14em] text-primary">
+                    {masked}
+                  </p>
+                </div>
+                <span className="shrink-0 rounded-full bg-white/70 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-success">
+                  Active
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditing(true);
+                  setValue(saved);
+                  setTouched(false);
+                }}
+                className="press flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl border border-border bg-card text-sm font-bold text-primary transition-colors hover:border-accent hover:bg-tint-orange/40"
+              >
+                <Pencil className="h-4 w-4" /> Edit bank account
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

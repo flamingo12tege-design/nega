@@ -1,13 +1,29 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
-import { ShieldCheck, KeyRound, X, Eye, EyeOff, Check, Trash2, Loader2, LockKeyhole, HelpCircle } from "lucide-react";
+import {
+  ShieldCheck,
+  KeyRound,
+  X,
+  Eye,
+  EyeOff,
+  Check,
+  Trash2,
+  Loader2,
+  LockKeyhole,
+  HelpCircle,
+} from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useWithdrawalSecurityStatus } from "@/lib/queries";
 
-const missingRpc = (message: string) => /could not find the function|does not exist|not found/i.test(message);
+const missingRpc = (message: string) =>
+  /could not find the function|does not exist|not found/i.test(message);
 
-type SecurityStatus = { hasPassword: boolean | null; hasKeywords: boolean | null; unavailable: boolean };
+type SecurityStatus = {
+  hasPassword: boolean | null;
+  hasKeywords: boolean | null;
+  unavailable: boolean;
+};
 
 /** Cached withdrawal password and recovery keyword status for the signed-in member. */
 export function useWithdrawalPasswordStatus() {
@@ -20,7 +36,12 @@ export function useWithdrawalPasswordStatus() {
         unavailable: query.data?.unavailable ?? false,
       };
 
-  return { ...status, refresh: async () => { await query.refetch(); } };
+  return {
+    ...status,
+    refresh: async () => {
+      await query.refetch();
+    },
+  };
 }
 
 /**
@@ -57,7 +78,9 @@ export function SecuritySettings({
   // Portals only exist in the browser, so wait until after hydration.
   const [mounted, setMounted] = useState(false);
 
-  useEffect(() => { setMounted(true); }, []);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     if (!open) {
@@ -80,13 +103,24 @@ export function SecuritySettings({
   const enabled = hasPassword === true;
   const keywordsOn = hasKeywords === true;
 
-  const keywordValues = (values: string[]) => values.map((k) => k.trim()).filter(Boolean);
+  const keywordValues = (values: string[]) =>
+    values.map((k) => k.trim()).filter(Boolean);
 
   const save = async () => {
+    if (busy) return;
     const supplied = keywordValues(keywords);
-    if (supplied.length === 1) { toast.error("Use at least 2 keywords, or leave them empty"); return; }
-    if (next && next.length < 4) { toast.error("Use a password of at least 4 characters"); return; }
-    if (next && next !== confirm) { toast.error("Passwords do not match"); return; }
+    if (supplied.length === 1) {
+      toast.error("Use at least 2 keywords, or leave them empty");
+      return;
+    }
+    if (next && next.length < 4) {
+      toast.error("Use a password of at least 4 characters");
+      return;
+    }
+    if (next && next !== confirm) {
+      toast.error("Passwords do not match");
+      return;
+    }
 
     setBusy(true);
     const { error } = await supabase.rpc("set_withdrawal_security", {
@@ -99,8 +133,14 @@ export function SecuritySettings({
 
     if (error) {
       toast.error(
-        missingRpc(error.message) ? "Security settings are not available yet" : "Could not save security settings",
-        { description: missingRpc(error.message) ? "Run WITHDRAWAL_SECURITY_UPDATE.sql in Supabase." : error.message },
+        missingRpc(error.message)
+          ? "Security settings are not available yet"
+          : "Could not save security settings",
+        {
+          description: missingRpc(error.message)
+            ? "Run WITHDRAWAL_SECURITY_UPDATE.sql in Supabase."
+            : error.message,
+        },
       );
       return;
     }
@@ -119,6 +159,7 @@ export function SecuritySettings({
   };
 
   const remove = async () => {
+    if (busy) return;
     setBusy(true);
     const { error } = await supabase.rpc("set_withdrawal_security", {
       p_password: "",
@@ -127,15 +168,20 @@ export function SecuritySettings({
     });
     setBusy(false);
     if (error) {
-      toast.error("Could not remove the password", { description: error.message });
+      toast.error("Could not remove the password", {
+        description: error.message,
+      });
       return;
     }
     setCurrent("");
     await refresh();
-    toast.success("Withdrawal password removed", { description: "Your keywords were kept." });
+    toast.success("Withdrawal password removed", {
+      description: "Your keywords were kept.",
+    });
   };
 
   const clearKeywords = async () => {
+    if (busy) return;
     setBusy(true);
     // An empty array explicitly clears keywords; null would keep them.
     const { error } = await supabase.rpc("set_withdrawal_security", {
@@ -145,7 +191,9 @@ export function SecuritySettings({
     });
     setBusy(false);
     if (error) {
-      toast.error("Could not clear recovery keywords", { description: error.message });
+      toast.error("Could not clear recovery keywords", {
+        description: error.message,
+      });
       return;
     }
     setKeywords(["", "", ""]);
@@ -155,10 +203,20 @@ export function SecuritySettings({
   };
 
   const recover = async () => {
+    if (busy) return;
     const supplied = keywordValues(recoverKeywords);
-    if (supplied.length < 2) { toast.error("Enter at least 2 recovery keywords"); return; }
-    if (recoverNext.length < 4) { toast.error("Use a password of at least 4 characters"); return; }
-    if (recoverNext !== recoverConfirm) { toast.error("Passwords do not match"); return; }
+    if (supplied.length < 2) {
+      toast.error("Enter at least 2 recovery keywords");
+      return;
+    }
+    if (recoverNext.length < 4) {
+      toast.error("Use a password of at least 4 characters");
+      return;
+    }
+    if (recoverNext !== recoverConfirm) {
+      toast.error("Passwords do not match");
+      return;
+    }
 
     setBusy(true);
     const { error } = await supabase.rpc("recover_withdrawal_password", {
@@ -167,7 +225,9 @@ export function SecuritySettings({
     });
     setBusy(false);
     if (error) {
-      toast.error("Could not reset the password", { description: error.message });
+      toast.error("Could not reset the password", {
+        description: error.message,
+      });
       return;
     }
     setRecovering(false);
@@ -175,8 +235,13 @@ export function SecuritySettings({
     setRecoverNext("");
     setRecoverConfirm("");
     await refresh();
-    toast.success("Withdrawal password reset", { description: "You can now use your new password." });
+    toast.success("Withdrawal password reset", {
+      description: "You can now use your new password.",
+    });
   };
+
+  const fieldClass =
+    "w-full rounded-xl border border-border bg-surface px-4 py-3 text-sm outline-none transition-all duration-200 focus:border-accent focus:ring-2 focus:ring-accent/15";
 
   const passwordField = (
     label: string,
@@ -185,17 +250,22 @@ export function SecuritySettings({
     placeholder: string,
   ) => (
     <label className="block">
-      <span className="text-sm font-semibold">{label}</span>
-      <span className="mt-1 flex rounded-xl border bg-surface focus-within:border-accent">
+      <span className="text-xs font-semibold text-primary">{label}</span>
+      <span className="mt-1.5 flex items-center rounded-xl border border-border bg-surface transition-all duration-200 focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/15">
         <input
           type={show ? "text" : "password"}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           autoComplete="off"
           placeholder={placeholder}
-          className="min-w-0 flex-1 bg-transparent px-4 py-3 text-sm outline-none"
+          className="min-w-0 flex-1 bg-transparent px-4 py-3 text-sm outline-none placeholder:text-muted-foreground/70"
         />
-        <button type="button" onClick={() => setShow((v) => !v)} aria-label={show ? "Hide passwords" : "Show passwords"} className="px-3 text-muted-foreground">
+        <button
+          type="button"
+          onClick={() => setShow((v) => !v)}
+          aria-label={show ? "Hide passwords" : "Show passwords"}
+          className="px-3.5 text-muted-foreground transition-colors hover:text-primary"
+        >
           {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
         </button>
       </span>
@@ -213,7 +283,7 @@ export function SecuritySettings({
           value={values[i] ?? ""}
           onChange={(e) => onChange(i, e.target.value)}
           placeholder={`Keyword ${i + 1}${i === 2 ? " (optional)" : ""}`}
-          className="w-full rounded-xl border bg-surface px-4 py-3 text-sm outline-none focus:border-accent"
+          className={fieldClass}
         />
       ))}
     </div>
@@ -221,74 +291,162 @@ export function SecuritySettings({
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-5">
-      <button type="button" aria-label="Close security settings" onClick={onClose} className="absolute inset-0 h-full w-full bg-black/55 backdrop-blur-sm" />
+      <button
+        type="button"
+        aria-label="Close security settings"
+        onClick={onClose}
+        className="absolute inset-0 h-full w-full bg-primary/50 backdrop-blur-sm"
+      />
 
-      <div role="dialog" aria-modal="true" aria-labelledby="security-title" className="rise relative max-h-[92dvh] w-full max-w-sm overflow-y-auto rounded-t-3xl bg-card shadow-lift sm:rounded-3xl">
-        <div className="flex items-start gap-3 border-b px-5 pb-4 pt-5">
-          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-primary text-accent"><ShieldCheck className="h-5 w-5" /></span>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="security-title"
+        className="rise relative max-h-[92dvh] w-full max-w-sm overflow-y-auto rounded-t-[28px] bg-card shadow-lift sm:max-w-md sm:rounded-[28px]"
+      >
+        <div className="flex items-start gap-3 border-b border-border px-5 pb-4 pt-5">
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-primary text-accent">
+            <ShieldCheck className="h-5 w-5" />
+          </span>
           <div className="min-w-0 flex-1">
-            <h2 id="security-title" className="text-lg font-extrabold tracking-tight">Security settings</h2>
-            <p className="text-xs text-muted-foreground">Both the password and keywords are optional.</p>
+            <h2
+              id="security-title"
+              className="text-lg font-extrabold tracking-tight text-primary"
+            >
+              Security settings
+            </h2>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Both the password and keywords are optional.
+            </p>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close" className="press grid h-8 w-8 shrink-0 place-items-center rounded-full bg-secondary text-primary">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="press grid h-9 w-9 shrink-0 place-items-center rounded-full bg-secondary text-primary transition-colors hover:bg-secondary/70"
+          >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="max-h-[70vh] space-y-4 overflow-y-auto px-5 py-4">
-          <div className="flex items-center justify-between gap-3 rounded-2xl bg-surface p-3">
-            <span className="flex min-w-0 items-center gap-2">
-              <KeyRound className="h-4 w-4 shrink-0 text-muted-foreground" />
-              <span className="min-w-0">
-                <span className="block text-sm font-bold">Withdrawal password</span>
+        <div className="max-h-[70vh] space-y-5 overflow-y-auto px-5 py-5">
+          <div className="space-y-2.5">
+            <div className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-3.5">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-secondary text-primary">
+                <KeyRound className="h-4 w-4" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-bold text-primary">
+                  Withdrawal password
+                </span>
                 <span className="block text-[11px] text-muted-foreground">
-                  {hasPassword === null ? "Checking…" : enabled ? "Required for withdrawals" : "Optional — not set"}
+                  {hasPassword === null
+                    ? "Checking…"
+                    : enabled
+                      ? "Required for withdrawals"
+                      : "Optional — not set"}
                 </span>
               </span>
-            </span>
-            <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${enabled ? "bg-success/15 text-success" : "bg-secondary text-muted-foreground"}`}>
-              {enabled ? "On" : "Off"}
-            </span>
-          </div>
+              <span
+                className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide ${
+                  enabled
+                    ? "bg-tint-green text-success"
+                    : "bg-secondary text-muted-foreground"
+                }`}
+              >
+                {enabled ? "On" : "Off"}
+              </span>
+            </div>
 
-          <div className="flex items-center justify-between gap-3 rounded-2xl bg-surface p-3">
-            <span className="flex min-w-0 items-center gap-2">
-              <LockKeyhole className="h-4 w-4 shrink-0 text-muted-foreground" />
-              <span className="min-w-0">
-                <span className="block text-sm font-bold">Recovery keywords</span>
+            <div className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-3.5">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-secondary text-primary">
+                <LockKeyhole className="h-4 w-4" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-bold text-primary">
+                  Recovery keywords
+                </span>
                 <span className="block text-[11px] text-muted-foreground">
-                  {hasKeywords === null ? "Checking…" : keywordsOn ? "Set — can reset your password" : "Optional — not set"}
+                  {hasKeywords === null
+                    ? "Checking…"
+                    : keywordsOn
+                      ? "Set — can reset your password"
+                      : "Optional — not set"}
                 </span>
               </span>
-            </span>
-            <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${keywordsOn ? "bg-success/15 text-success" : "bg-secondary text-muted-foreground"}`}>
-              {keywordsOn ? "On" : "Off"}
-            </span>
+              <span
+                className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide ${
+                  keywordsOn
+                    ? "bg-tint-green text-success"
+                    : "bg-secondary text-muted-foreground"
+                }`}
+              >
+                {keywordsOn ? "On" : "Off"}
+              </span>
+            </div>
           </div>
 
           {!recovering && enabled && (
             <div className="space-y-3">
-              {passwordField("Current withdrawal password", current, setCurrent, "Current password")}
+              {passwordField(
+                "Current withdrawal password",
+                current,
+                setCurrent,
+                "Current password",
+              )}
             </div>
           )}
 
           {!recovering && (
             <>
               <div className="space-y-3">
-                <p className="text-sm font-semibold">Withdrawal password <span className="text-xs font-normal text-muted-foreground">(optional)</span></p>
-                {passwordField(enabled ? "New withdrawal password" : "Create withdrawal password", next, setNext, "Leave empty to keep it off")}
-                {passwordField("Confirm password", confirm, setConfirm, "Repeat the password")}
+                <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-muted-foreground">
+                  Withdrawal password{" "}
+                  <span className="font-semibold normal-case tracking-normal">
+                    (optional)
+                  </span>
+                </p>
+                {passwordField(
+                  enabled
+                    ? "New withdrawal password"
+                    : "Create withdrawal password",
+                  next,
+                  setNext,
+                  "Leave empty to keep it off",
+                )}
+                {passwordField(
+                  "Confirm password",
+                  confirm,
+                  setConfirm,
+                  "Repeat the password",
+                )}
               </div>
 
-              <div className="space-y-2">
-                <p className="text-sm font-semibold">Recovery keywords <span className="text-xs font-normal text-muted-foreground">(2 or 3, optional)</span></p>
+              <div className="space-y-2.5">
+                <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-muted-foreground">
+                  Recovery keywords{" "}
+                  <span className="font-semibold normal-case tracking-normal">
+                    (2 or 3, optional)
+                  </span>
+                </p>
                 {keywordFields(keywords, (i, value) => {
                   setKeywordsDirty(true);
-                  setKeywords((prev) => prev.map((k, idx) => idx === i ? value : k));
+                  setKeywords((prev) =>
+                    prev.map((k, idx) => (idx === i ? value : k)),
+                  );
                 })}
-                <p className="text-[11px] text-muted-foreground">Used only to reset your withdrawal password if you forget them. Saving without touching this field keeps your current keywords.</p>
+                <p className="text-[11px] leading-4 text-muted-foreground">
+                  Used only to reset your withdrawal password if you forget it.
+                  Saving without touching this field keeps your current
+                  keywords.
+                </p>
                 {keywordsOn && (
-                  <button type="button" onClick={() => void clearKeywords()} disabled={busy} className="text-xs font-bold text-destructive disabled:opacity-50">
+                  <button
+                    type="button"
+                    onClick={() => void clearKeywords()}
+                    disabled={busy}
+                    className="text-xs font-bold text-destructive transition-opacity disabled:opacity-50"
+                  >
                     Clear recovery keywords
                   </button>
                 )}
@@ -297,31 +455,57 @@ export function SecuritySettings({
               <button
                 type="button"
                 onClick={() => setRecovering(true)}
-                className="flex items-center gap-1.5 text-xs font-bold text-accent"
+                className="flex items-center gap-1.5 text-xs font-bold text-accent transition-opacity hover:opacity-80"
               >
-                <HelpCircle className="h-3.5 w-3.5" />Forgot your withdrawal password?
+                <HelpCircle className="h-3.5 w-3.5" />
+                Forgot your withdrawal password?
               </button>
             </>
           )}
 
           {recovering && (
-            <div className="space-y-3 rounded-2xl border border-accent bg-accent/10 p-3">
-              <p className="text-sm font-bold">Reset with keywords</p>
-              {keywordFields(recoverKeywords, (i, value) => setRecoverKeywords((prev) => prev.map((k, idx) => idx === i ? value : k)))}
-              {passwordField("New withdrawal password", recoverNext, setRecoverNext, "At least 4 characters")}
-              {passwordField("Confirm new password", recoverConfirm, setRecoverConfirm, "Repeat the password")}
-              <button type="button" onClick={() => setRecovering(false)} className="text-xs font-bold text-muted-foreground">Cancel</button>
+            <div className="space-y-3 rounded-2xl border border-accent/40 bg-tint-orange p-3.5">
+              <p className="text-sm font-bold text-primary">
+                Reset with keywords
+              </p>
+              {keywordFields(recoverKeywords, (i, value) =>
+                setRecoverKeywords((prev) =>
+                  prev.map((k, idx) => (idx === i ? value : k)),
+                ),
+              )}
+              {passwordField(
+                "New withdrawal password",
+                recoverNext,
+                setRecoverNext,
+                "At least 4 characters",
+              )}
+              {passwordField(
+                "Confirm new password",
+                recoverConfirm,
+                setRecoverConfirm,
+                "Repeat the password",
+              )}
+              <button
+                type="button"
+                onClick={() => setRecovering(false)}
+                className="text-xs font-bold text-muted-foreground transition-colors hover:text-primary"
+              >
+                Cancel
+              </button>
             </div>
           )}
 
-          <p className="flex items-start gap-2 rounded-xl bg-accent/10 p-3 text-[11px] text-muted-foreground">
+          <p className="flex items-start gap-2.5 rounded-2xl bg-surface p-3.5 text-[11px] leading-4 text-muted-foreground">
             <LockKeyhole className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
-            The password is separate from your login password and is stored only as a hash. If you set one, withdrawals require it. Keywords let you reset it without admin help.
+            The password is separate from your login password and is stored only
+            as a hash. If you set one, withdrawals require it. Keywords let you
+            reset it without admin help.
           </p>
 
           {unavailable && (
-            <p className="rounded-xl border border-accent bg-accent/10 p-3 text-[11px] font-semibold text-primary">
-              Run WITHDRAWAL_SECURITY_UPDATE.sql in Supabase to enable recovery keywords.
+            <p className="rounded-2xl border border-accent/40 bg-tint-orange p-3.5 text-[11px] font-semibold leading-4 text-primary">
+              Run WITHDRAWAL_SECURITY_UPDATE.sql in Supabase to enable recovery
+              keywords.
             </p>
           )}
 
@@ -330,10 +514,18 @@ export function SecuritySettings({
               type="button"
               onClick={recovering ? recover : save}
               disabled={busy}
-              className="press flex w-full items-center justify-center gap-2 rounded-2xl bg-accent py-3.5 font-extrabold text-accent-foreground disabled:opacity-70"
+              className="press flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-accent font-extrabold text-accent-foreground shadow-[0_14px_28px_-16px_rgba(255,148,24,0.9)] transition-all disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-              {recovering ? "Reset password" : enabled ? "Update security settings" : "Save security settings"}
+              {busy ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Check className="h-4 w-4" />
+              )}
+              {recovering
+                ? "Reset password"
+                : enabled
+                  ? "Update security settings"
+                  : "Save security settings"}
             </button>
 
             {enabled && !recovering && (
@@ -341,9 +533,10 @@ export function SecuritySettings({
                 type="button"
                 onClick={remove}
                 disabled={busy}
-                className="press flex w-full items-center justify-center gap-2 rounded-2xl bg-secondary py-3 text-sm font-bold text-destructive disabled:opacity-70"
+                className="press flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl border border-border bg-card text-sm font-bold text-destructive transition-colors hover:bg-destructive/5 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                <Trash2 className="h-4 w-4" />Remove password
+                <Trash2 className="h-4 w-4" />
+                Remove password
               </button>
             )}
           </div>
