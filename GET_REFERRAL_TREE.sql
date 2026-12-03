@@ -1,4 +1,5 @@
--- Team tree RPC: returns the caller's A / B / C downline as JSON.
+-- Team tree RPC: returns the caller's A / B / C downline as JSON, including
+-- each member's confirmed deposit total and the team-wide deposit sum.
 -- Run this once in the Supabase SQL Editor. It only creates a read-only
 -- function (no schema changes) and is safe to re-run.
 
@@ -54,7 +55,8 @@ as $$
       best.tier,
       best.price,
       best.daily_payout,
-      first_purchase.first_active
+      first_purchase.first_active,
+      deposits.total_deposit
     from downline_unique d
     -- Best (highest-tier) approved package owned by the member.
     left join lateral (
@@ -73,6 +75,14 @@ as $$
       where pu.user_id = d.id
         and lower(pu.status) = 'approved'
     ) first_purchase on true
+    -- Confirmed CBE deposits credited to the member.
+    left join lateral (
+      select coalesce(sum(abs(wl.amount)), 0) as total_deposit
+      from public.wallet_ledger wl
+      where wl.user_id = d.id
+        and lower(coalesce(wl.type, '')) in ('deposit', 'recharge')
+        and lower(coalesce(wl.status, '')) = 'completed'
+    ) deposits on true
   )
   select jsonb_build_object(
     'inviter_vip', coalesce((
@@ -99,14 +109,16 @@ as $$
               end,
             'status',
               case when m.first_active is null then 'Pending' else 'Active' end,
-            'joined', m.joined
+            'joined', m.joined,
+            'total_deposit', coalesce(m.total_deposit, 0)
           )
           order by m.level, m.joined
         )
         from members m
       ),
       '[]'::jsonb
-    )
+    ),
+    'team_deposit', coalesce((select sum(m.total_deposit) from members m), 0)
   );
 $$;
 
