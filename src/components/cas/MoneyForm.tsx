@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { Check, LockKeyhole } from "lucide-react";
+import { ArrowUpRight, Check, LockKeyhole } from "lucide-react";
 import cbeLogo from "@/assets/cbe-logo.png";
 import depositWallet from "@/assets/deposit-wallet.webp";
 import withdrawWallet from "@/assets/withdraw-wallet.webp";
@@ -19,11 +19,14 @@ export function MoneyForm({
   max,
   payoutAccount,
   minimumWithdrawal = rewardRules.minimumWithdrawal,
+  embedded = false,
 }: {
   kind: "Recharge" | "Withdraw";
   max?: number;
   payoutAccount?: string;
   minimumWithdrawal?: number;
+  /** Render inside an existing card instead of creating its own surface. */
+  embedded?: boolean;
 }) {
   const navigate = useNavigate();
   const [amount, setAmount] = useState("");
@@ -170,26 +173,32 @@ export function MoneyForm({
   return (
     <form
       onSubmit={submit}
-      className="-mt-4 mx-5 space-y-4 rounded-3xl bg-card p-5 shadow-card"
+      className={
+        embedded
+          ? "space-y-5"
+          : "-mt-4 mx-5 space-y-4 rounded-3xl bg-card p-5 shadow-card"
+      }
     >
-      <div className="flex items-center gap-3">
-        <img
-          src={isWithdraw ? withdrawWallet : depositWallet}
-          alt=""
-          aria-hidden="true"
-          className="h-14 w-14 shrink-0 object-contain"
-        />
-        <div>
-          <p className="text-sm font-extrabold text-primary">
-            {isWithdraw ? "Send to your bank" : "Add to your wallet"}
-          </p>
-          <p className="text-xs text-muted-foreground">
-            {isWithdraw
-              ? "Earned income only · 10% fee"
-              : "CBE transfer · instant verification"}
-          </p>
+      {!(embedded && isWithdraw) && (
+        <div className="flex items-center gap-3">
+          <img
+            src={isWithdraw ? withdrawWallet : depositWallet}
+            alt=""
+            aria-hidden="true"
+            className="h-14 w-14 shrink-0 object-contain"
+          />
+          <div>
+            <p className="text-sm font-extrabold text-primary">
+              {isWithdraw ? "Send to your bank" : "Add to your wallet"}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {isWithdraw
+                ? "Earned income only · 10% fee"
+                : "CBE transfer · instant verification"}
+            </p>
+          </div>
         </div>
-      </div>
+      )}
 
       {max !== undefined && kind === "Recharge" && (
         <p className="text-sm text-muted-foreground">
@@ -197,10 +206,24 @@ export function MoneyForm({
           <span className="font-bold text-primary">{etb(max)}</span>
         </p>
       )}
+
       {isWithdraw ? (
-        <div>
-          <span className="text-sm font-semibold">Amount (ETB)</span>
-          <div className="mt-2 grid grid-cols-3 gap-2">
+        <div className="space-y-3">
+          <div className="flex items-end justify-between gap-3">
+            <div>
+              <p className="text-sm font-bold text-primary">
+                Withdrawal amount
+              </p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Choose one fixed amount
+              </p>
+            </div>
+            <span className="rounded-full bg-secondary px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-muted-foreground">
+              ETB
+            </span>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2.5">
             {rewardRules.withdrawalAmounts.map((v) => {
               const unavailable = max !== undefined && v > max;
               const selected = n === v;
@@ -211,107 +234,136 @@ export function MoneyForm({
                   disabled={unavailable}
                   aria-pressed={selected}
                   onClick={() => setAmount(String(v))}
-                  className={`press rounded-xl border py-2.5 text-xs font-bold ${
+                  className={`press flex min-h-[56px] flex-col items-center justify-center rounded-2xl border px-1 transition-all duration-200 ${
                     selected
-                      ? "border-accent bg-accent/15 text-primary"
-                      : "bg-secondary"
-                  } ${unavailable ? "cursor-not-allowed opacity-40" : ""}`}
+                      ? "border-accent bg-accent text-accent-foreground shadow-[0_12px_24px_-14px_rgba(255,148,24,0.9)] ring-2 ring-accent/25"
+                      : "border-border bg-surface text-primary hover:border-accent/50 hover:bg-tint-orange/40"
+                  } ${unavailable ? "cursor-not-allowed opacity-35" : ""}`}
                 >
-                  {v.toLocaleString()}
+                  <span
+                    className={`text-[9px] font-extrabold uppercase tracking-[0.12em] ${
+                      selected ? "opacity-70" : "text-muted-foreground"
+                    }`}
+                  >
+                    ETB
+                  </span>
+                  <span className="mt-0.5 text-[15px] font-extrabold leading-none tabular-nums">
+                    {v.toLocaleString("en-US")}
+                  </span>
                 </button>
               );
             })}
           </div>
-          {amount && (
-            <p className="mt-2 text-sm font-bold text-primary">
-              Selected: {etb(n)}
+
+          {n > 0 ? (
+            <div className="rounded-2xl border border-border bg-surface p-3.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-muted-foreground">Amount</span>
+                <span className="font-bold text-primary tabular-nums">
+                  {etb(n)}
+                </span>
+              </div>
+              <div className="mt-1.5 flex items-center justify-between text-xs">
+                <span className="text-muted-foreground">
+                  Fee ({rewardRules.withdrawalFeePercent}%)
+                </span>
+                <span className="font-bold text-primary tabular-nums">
+                  − {etb(fee)}
+                </span>
+              </div>
+              <div className="mt-2.5 flex items-center justify-between border-t border-border pt-2.5">
+                <span className="text-xs font-semibold text-primary">
+                  You receive
+                </span>
+                <span className="text-sm font-extrabold text-success tabular-nums">
+                  {etb(n - fee)}
+                </span>
+              </div>
+            </div>
+          ) : (
+            <p className="rounded-2xl bg-surface px-3.5 py-3 text-xs leading-5 text-muted-foreground">
+              Fixed amounts only · {rewardRules.withdrawalFeePercent}% fee ·
+              Minimum {etb(minimumAmount)}
             </p>
           )}
         </div>
       ) : (
-        <label className="block">
-          <span className="text-sm font-semibold">Amount (ETB)</span>
-          <input
-            inputMode="numeric"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))}
-            placeholder="0"
-            className="mt-1 w-full rounded-xl border bg-surface px-4 py-3 text-xl font-bold outline-none focus:border-accent"
-          />
-        </label>
-      )}
-      <div className="rounded-xl bg-muted p-3 text-xs text-muted-foreground">
-        {isWithdraw ? (
-          <>
+        <>
+          <label className="block">
+            <span className="text-sm font-semibold">Amount (ETB)</span>
+            <input
+              inputMode="numeric"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))}
+              placeholder="0"
+              className="mt-1 w-full rounded-2xl border bg-surface px-4 py-3.5 text-xl font-extrabold outline-none focus:border-accent"
+            />
+          </label>
+          <div className="rounded-2xl bg-muted p-3.5 text-xs leading-5 text-muted-foreground">
             <p>
-              Fixed amounts only · Fee: {rewardRules.withdrawalFeePercent}% ·
-              whole ETB
+              Minimum recharge: {etb(minimumAmount)} — the price of the cheapest
+              available package.
             </p>
-            <p className="mt-1">
-              Allowed:{" "}
-              {rewardRules.withdrawalAmounts.map((v) => etb(v)).join(" · ")}
-            </p>
-            {n > 0 && (
-              <p className="mt-1 font-semibold text-foreground">
-                Fee: {etb(fee)} · You receive: {etb(n - fee)}
-              </p>
-            )}
-          </>
-        ) : (
-          <p>
-            Minimum recharge: {etb(minimumAmount)} — the price of the cheapest
-            available package.
-          </p>
-        )}
-      </div>
-      {!isWithdraw && (
-        <div
-          className="grid gap-2"
-          style={{
-            gridTemplateColumns: `repeat(${Math.max(1, Math.min(quickAmounts.length, 4))}, minmax(0, 1fr))`,
-          }}
-        >
-          {quickAmounts.map((v) => (
-            <button
-              type="button"
-              key={v}
-              onClick={() => setAmount(String(v))}
-              className="press rounded-xl bg-secondary py-2 text-xs font-bold"
-            >
-              {v.toLocaleString()}
-            </button>
-          ))}
-        </div>
-      )}
-      <div className="flex flex-col gap-4">
-        <div>
-          <p className="text-sm font-semibold">Method</p>
-          <div className="mt-1 flex gap-2">
-            {methods.map((m) => (
+          </div>
+          <div
+            className="grid gap-2"
+            style={{
+              gridTemplateColumns: `repeat(${Math.max(1, Math.min(quickAmounts.length, 4))}, minmax(0, 1fr))`,
+            }}
+          >
+            {quickAmounts.map((v) => (
               <button
                 type="button"
-                key={m}
-                onClick={() => setMethod(m)}
-                className={`press flex flex-1 items-center justify-center gap-1.5 rounded-xl border px-2 py-3 text-xs font-semibold ${method === m ? "border-accent bg-accent/10 text-primary" : ""}`}
+                key={v}
+                onClick={() => setAmount(String(v))}
+                className="press rounded-xl bg-secondary py-2.5 text-xs font-bold text-primary transition-colors hover:bg-secondary/70"
               >
-                {m === "CBE" && (
-                  <img
-                    src={cbeLogo}
-                    alt=""
-                    className="h-5 w-5 object-contain"
-                  />
-                )}
-                {m}
+                {v.toLocaleString()}
               </button>
             ))}
           </div>
+        </>
+      )}
+
+      <div>
+        <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
+          {isWithdraw ? "Payout method" : "Payment method"}
+        </p>
+        <div className="mt-2 flex gap-2">
+          {methods.map((m) => (
+            <button
+              type="button"
+              key={m}
+              onClick={() => setMethod(m)}
+              className={`press flex min-h-[50px] flex-1 items-center justify-center gap-2 rounded-2xl border text-sm font-bold transition-colors ${
+                method === m
+                  ? "border-accent bg-tint-orange text-primary"
+                  : "border-border bg-surface text-muted-foreground"
+              }`}
+            >
+              {m === "CBE" && (
+                <img src={cbeLogo} alt="" className="h-5 w-5 object-contain" />
+              )}
+              {m === "CBE" ? "CBE Bank Transfer" : m}
+              {method === m && <Check className="h-4 w-4 text-accent" />}
+            </button>
+          ))}
         </div>
-        {isWithdraw && !payoutAccount && (
-          <div className="space-y-2 rounded-xl border border-accent bg-accent/10 p-3">
-            <p className="text-xs font-semibold text-foreground">
-              Save a bank account to withdraw
-            </p>
-            <div className="flex gap-2">
+      </div>
+
+      {isWithdraw && !payoutAccount && (
+        <div className="rounded-2xl border border-accent/40 bg-tint-orange p-3.5">
+          <p className="text-sm font-bold text-primary">Add your CBE account</p>
+          <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
+            Required before you can request a payout.
+          </p>
+          <div className="mt-3 flex gap-2">
+            <div className="relative min-w-0 flex-1">
+              <img
+                src={cbeLogo}
+                alt=""
+                className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 object-contain"
+              />
               <input
                 value={account}
                 onChange={(e) =>
@@ -319,67 +371,86 @@ export function MoneyForm({
                 }
                 placeholder="13-digit CBE account"
                 inputMode="numeric"
-                className="min-w-0 flex-1 rounded-xl border bg-surface px-3 py-2.5 text-sm font-bold outline-none focus:border-accent"
+                className="w-full rounded-xl border border-border bg-card py-3 pl-10 pr-3 text-sm font-bold outline-none focus:border-accent"
               />
-              <button
-                type="button"
-                onClick={saveAccount}
-                className="press rounded-xl bg-secondary px-4 py-2.5 text-sm font-bold text-primary"
-              >
-                Save
-              </button>
             </div>
-          </div>
-        )}
-        {isWithdraw && payoutAccount && (
-          <div className="flex items-center gap-3 rounded-xl border border-accent bg-accent/10 p-3">
-            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-accent text-accent-foreground">
-              <Check className="h-4 w-4" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="text-xs text-muted-foreground">
-                Withdraw to · {method}
-              </p>
-              <p className="truncate text-sm font-bold">
-                CBE {maskAccount(payoutAccount)}
-              </p>
-            </div>
-            <Link
-              to="/profile"
-              className="shrink-0 text-xs font-bold text-accent"
+            <button
+              type="button"
+              onClick={saveAccount}
+              className="press shrink-0 rounded-xl bg-primary px-4 text-sm font-bold text-primary-foreground transition-colors hover:bg-primary/90"
             >
-              Manage
-            </Link>
+              Save
+            </button>
           </div>
-        )}
-        {isWithdraw && needsPassword && (
-          <label className="block">
-            <span className="flex items-center gap-1.5 text-sm font-semibold">
-              <LockKeyhole className="h-4 w-4 text-primary" />
-              Withdrawal password
-            </span>
-            <input
-              type="password"
-              value={withdrawPassword}
-              onChange={(e) => setWithdrawPassword(e.target.value)}
-              autoComplete="off"
-              placeholder="Your security password"
-              className="mt-1 w-full rounded-xl border bg-surface px-4 py-3 text-sm outline-none focus:border-accent"
-            />
-            <span className="mt-1 block text-xs text-muted-foreground">
-              Set in Profile → Security Settings. Forgot it? Reset there with
-              your recovery keywords.
-            </span>
-          </label>
-        )}
-      </div>
+        </div>
+      )}
+
+      {isWithdraw && payoutAccount && (
+        <div className="flex items-center gap-3 rounded-2xl border border-success/25 bg-tint-green p-3.5">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-success shadow-card">
+            <Check className="h-5 w-5" strokeWidth={2.6} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+              Payout account · {method}
+            </p>
+            <p className="truncate text-sm font-extrabold text-primary">
+              CBE {maskAccount(payoutAccount)}
+            </p>
+          </div>
+          <Link
+            to="/profile"
+            className="shrink-0 rounded-full bg-white/70 px-3 py-1.5 text-[11px] font-extrabold text-primary transition-colors hover:bg-white"
+          >
+            Change
+          </Link>
+        </div>
+      )}
+
+      {isWithdraw && needsPassword && (
+        <label className="block">
+          <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
+            <LockKeyhole className="h-3.5 w-3.5" />
+            Withdrawal password
+          </span>
+          <input
+            type="password"
+            value={withdrawPassword}
+            onChange={(e) => setWithdrawPassword(e.target.value)}
+            autoComplete="off"
+            placeholder="Your security password"
+            className="mt-2 w-full rounded-2xl border border-border bg-surface px-4 py-3 text-sm outline-none focus:border-accent"
+          />
+          <span className="mt-1.5 block text-[11px] leading-4 text-muted-foreground">
+            Set in Profile → Security Settings. Forgot it? Reset there with your
+            recovery keywords.
+          </span>
+        </label>
+      )}
+
       <button
+        type="submit"
         disabled={isWithdraw && !n}
-        className="press w-full rounded-2xl bg-accent py-4 font-extrabold text-accent-foreground disabled:opacity-60"
+        className={`press flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl text-[15px] font-extrabold transition-all ${
+          isWithdraw && !n
+            ? "cursor-not-allowed bg-secondary text-muted-foreground"
+            : "bg-accent text-accent-foreground shadow-[0_16px_30px_-16px_rgba(255,148,24,0.85)] hover:bg-accent/90"
+        }`}
       >
-        {kind}
+        {isWithdraw ? (
+          n ? (
+            <>
+              Withdraw {etb(n)}
+              <ArrowUpRight className="h-4 w-4" />
+            </>
+          ) : (
+            "Select an amount"
+          )
+        ) : (
+          "Recharge"
+        )}
       </button>
-      <p className="text-center text-xs text-muted-foreground">
+      <p className="text-center text-[11px] leading-5 text-muted-foreground">
         {isWithdraw
           ? "Only income your package earns can be withdrawn — deposits and promo credits stay in your wallet."
           : "Your balance updates after the payment is confirmed."}
