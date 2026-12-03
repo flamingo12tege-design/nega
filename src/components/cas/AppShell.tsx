@@ -27,7 +27,9 @@ export function AppShell({ children }: { children: ReactNode }) {
     path.startsWith("/casadmin") ||
     // Result screens are full-page confirmations: no shell, no bottom nav.
     path.startsWith("/recharge/success") ||
-    path.startsWith("/withdraw/success");
+    path.startsWith("/withdraw/success") ||
+    // The payment step is a focused task: keep it free of navigation.
+    path.startsWith("/recharge/payment");
   if (bare) return <>{children}</>;
   const active = (to: string) =>
     to === "/" ? path === "/" : path.startsWith(to);
