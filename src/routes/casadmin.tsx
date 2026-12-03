@@ -1639,15 +1639,16 @@ function Page({
                         <p className="mt-1 break-words text-xl font-extrabold tracking-tight text-accent tabular-nums sm:text-2xl">
                           {etb(balanceLeft)}
                         </p>
-                        <p className="mt-0.5 text-[11px] text-primary-foreground/60">
-                          Deposits minus approved withdrawals
+                        <p className="mt-0.5 break-words text-[11px] text-primary-foreground/60">
+                          {etb(moneyTotals.deposited)} −{" "}
+                          {etb(moneyTotals.withdrawn)}
                         </p>
                       </div>
                     </div>
 
                     <p className="mt-3 text-[11px] text-primary-foreground/60">
-                      {members.length.toLocaleString()} members · live from the
-                      ledger
+                      {members.length.toLocaleString()} members · pending
+                      withdrawals are deducted once approved
                     </p>
                   </div>
                 </div>
@@ -1942,8 +1943,8 @@ function Page({
                     <p className="mt-1 break-words text-lg font-extrabold text-primary tabular-nums sm:text-xl">
                       {etb(memberDeposited - memberWithdrawn)}
                     </p>
-                    <p className="mt-1 text-[11px] text-muted-foreground">
-                      Deposited minus withdrawn
+                    <p className="mt-1 break-words text-[11px] text-muted-foreground">
+                      {etb(memberDeposited)} − {etb(memberWithdrawn)}
                     </p>
                   </div>
                   <div className={card}>
