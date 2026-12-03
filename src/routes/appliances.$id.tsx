@@ -230,13 +230,16 @@ function Page() {
             </p>
           </div>
         ) : (
-          <button
-            disabled={purchasing}
-            onClick={purchase}
-            className={`press mt-6 w-full rounded-2xl py-4 font-extrabold ${purchasing ? "cursor-not-allowed bg-muted text-muted-foreground" : "bg-accent text-accent-foreground"}`}
-          >
-            {purchasing ? "Processing..." : "Buy Now"}
-          </button>
+          <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card/95 px-5 pb-safe pt-3 shadow-[0_-8px_24px_-18px_rgba(11,40,85,0.35)] backdrop-blur-lg lg:static lg:mt-6 lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none lg:backdrop-blur-none">
+            <button
+              type="button"
+              disabled={purchasing}
+              onClick={purchase}
+              className={`press w-full rounded-2xl py-4 font-extrabold transition-colors ${purchasing ? "cursor-not-allowed bg-muted text-muted-foreground" : "bg-accent text-accent-foreground hover:bg-accent/90"}`}
+            >
+              {purchasing ? "Processing..." : "Buy Now"}
+            </button>
+          </div>
         )}
       </div>
       <PurchaseSuccessModal
