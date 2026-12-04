@@ -8,6 +8,7 @@ import {
   UserRound,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import { useFreeTaskClaimable } from "@/lib/use-free-task";
 import { Logo } from "./Logo";
 
 const nav = [
@@ -61,44 +62,56 @@ export function AppShell({ children }: { children: ReactNode }) {
       <main key={path} className="fade mx-auto w-full max-w-5xl pb-28 lg:pb-10">
         {children}
       </main>
-      {!isProductDetail && (
-        <nav className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 shadow-[0_-10px_30px_-24px_rgba(11,40,85,0.45)] backdrop-blur-xl lg:hidden">
-          <div className="mx-auto grid max-w-lg grid-cols-5 px-1.5 pb-1 pt-2">
-            {nav.map(({ to, label, icon: Icon }) => {
-              const on = active(to);
-              return (
-                <Link
-                  key={to}
-                  to={to}
-                  aria-current={on ? "page" : undefined}
-                  className="group flex flex-col items-center gap-1.5 rounded-xl py-0.5 transition-transform duration-200 active:scale-95"
-                >
-                  <span
-                    className={`grid h-9 w-[52px] place-items-center rounded-full transition-all duration-300 ${
-                      on
-                        ? "bg-accent text-accent-foreground shadow-[0_8px_18px_-10px_rgba(255,148,24,0.9)]"
-                        : "text-muted-foreground group-hover:bg-secondary"
-                    }`}
-                  >
-                    <Icon
-                      className="h-[21px] w-[21px]"
-                      strokeWidth={on ? 2.4 : 1.9}
-                    />
-                  </span>
-                  <span
-                    className={`text-[11px] font-bold leading-none tracking-tight ${
-                      on ? "text-primary" : "text-muted-foreground"
-                    }`}
-                  >
-                    {label}
-                  </span>
-                </Link>
-              );
-            })}
-          </div>
-        </nav>
-      )}
+      {!isProductDetail && <BottomNav active={active} />}
     </div>
+  );
+}
+
+function BottomNav({ active }: { active: (to: string) => boolean }) {
+  const freeTaskClaimable = useFreeTaskClaimable();
+
+  return (
+    <nav className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 shadow-[0_-10px_30px_-24px_rgba(11,40,85,0.45)] backdrop-blur-xl lg:hidden">
+      <div className="mx-auto grid max-w-lg grid-cols-5 px-1.5 pb-1 pt-2">
+        {nav.map(({ to, label, icon: Icon }) => {
+          const on = active(to);
+          const showDot = freeTaskClaimable && to === "/tasks";
+          return (
+            <Link
+              key={to}
+              to={to}
+              aria-current={on ? "page" : undefined}
+              className="group flex flex-col items-center gap-1.5 rounded-xl py-0.5 transition-transform duration-200 active:scale-95"
+            >
+              <span
+                className={`relative grid h-9 w-[52px] place-items-center rounded-full transition-all duration-300 ${
+                  on
+                    ? "bg-accent text-accent-foreground shadow-[0_8px_18px_-10px_rgba(255,148,24,0.9)]"
+                    : "text-muted-foreground group-hover:bg-secondary"
+                }`}
+              >
+                <Icon
+                  className="h-[21px] w-[21px]"
+                  strokeWidth={on ? 2.4 : 1.9}
+                />
+                {showDot && (
+                  <span className="absolute right-1.5 top-0.5 h-2.5 w-2.5 rounded-full bg-destructive ring-2 ring-card">
+                    <span className="sr-only">Free task available</span>
+                  </span>
+                )}
+              </span>
+              <span
+                className={`text-[11px] font-bold leading-none tracking-tight ${
+                  on ? "text-primary" : "text-muted-foreground"
+                }`}
+              >
+                {label}
+              </span>
+            </Link>
+          );
+        })}
+      </div>
+    </nav>
   );
 }
 
