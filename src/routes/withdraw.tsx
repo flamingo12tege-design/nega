@@ -7,6 +7,7 @@ import {
   Check,
   Clock3,
   RefreshCw,
+  ShoppingBag,
   Timer,
 } from "lucide-react";
 import { etb } from "@/lib/format";
@@ -317,7 +318,10 @@ function Page() {
         has_package: investedAt !== null,
         earned,
         pending: reserved,
-        available: Math.max(0, earned - reserved),
+        available: Math.max(
+          0,
+          Math.min(earned - reserved, Number(wallet.balance) || 0),
+        ),
         min_amount: rewardRules.minimumWithdrawal,
       });
     };
@@ -512,6 +516,32 @@ function Page() {
               </span>
             </section>
           ))}
+
+        {eligibility?.has_package === false && (
+          <section className="rounded-[24px] bg-card p-5 shadow-card">
+            <div className="flex items-start gap-3">
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-tint-orange text-accent">
+                <ShoppingBag className="h-5 w-5" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-extrabold text-primary">
+                  Active package required
+                </p>
+                <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                  Withdrawals unlock from the income an active package earns.
+                  Buy or renew a package to continue.
+                </p>
+                <Link
+                  to="/appliances"
+                  className="press mt-3 inline-flex items-center gap-2 rounded-xl bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground"
+                >
+                  Browse packages
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+            </div>
+          </section>
+        )}
 
         <OperatingWindow />
 

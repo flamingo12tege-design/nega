@@ -134,10 +134,10 @@ export function MoneyForm({
           });
           return;
         }
-        if (/buy a package/i.test(message)) {
-          toast.error("Buy a package first", {
+        if (/buy a package|active package/i.test(message)) {
+          toast.error("Active package required", {
             description:
-              "Withdrawals unlock from the income your package earns.",
+              "Withdrawals unlock while your package is active and earning.",
           });
           return;
         }

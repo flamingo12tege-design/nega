@@ -858,6 +858,33 @@ function Page({
   };
 
   const loadPendingWithdrawals = async () => {
+    // The RPC re-checks deposit, active package, earned income and balance, so
+    // invalid legacy requests never reach the admin queue.
+    const { data: validRows, error: validError } = await supabase.rpc(
+      "get_admin_pending_withdrawals",
+    );
+
+    if (!validError && Array.isArray(validRows)) {
+      setPendingWithdrawals(
+        validRows.map((row) => {
+          const typed = row as Record<string, unknown>;
+          return {
+            id: String(typed["id"] ?? ""),
+            user_id: String(typed["user_id"] ?? ""),
+            amount: Number(typed["amount"] ?? 0),
+            description: (typed["description"] as string | null) ?? null,
+            created_at: String(typed["created_at"] ?? ""),
+            member_id: (typed["member_id"] as string | null) ?? null,
+            phone: (typed["phone"] as string | null) ?? null,
+            payout_account: (typed["payout_account"] as string | null) ?? null,
+            joined_at: (typed["joined_at"] as string | null) ?? null,
+          };
+        }),
+      );
+      return;
+    }
+
+    // Fallback before WITHDRAWAL_ELIGIBILITY.sql is re-run: show pending rows.
     const { data, error } = await supabase
       .from("wallet_ledger")
       .select("id,user_id,amount,description,created_at")

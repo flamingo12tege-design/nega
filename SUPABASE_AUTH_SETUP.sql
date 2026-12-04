@@ -447,6 +447,15 @@ begin
     raise exception 'Withdrawal already processed or not found';
   end if;
 
+  -- Re-check the request against the current withdrawal rules. This blocks an
+  -- approval if the request predates the rules or the member's active package
+  -- or earned income changed. Guarded so older databases still work.
+  if to_regprocedure('public.withdrawal_is_valid(uuid,numeric,timestamptz)') is not null then
+    if not public.withdrawal_is_valid(v_row.user_id, abs(v_row.amount), v_row.created_at) then
+      raise exception 'Withdrawal no longer passes eligibility checks';
+    end if;
+  end if;
+
   select wallet_balance into v_balance
   from public.profiles
   where id = v_row.user_id
@@ -535,16 +544,10 @@ revoke all on function public.reject_withdrawal(uuid) from public;
 grant execute on function public.approve_withdrawal(uuid) to authenticated;
 grant execute on function public.reject_withdrawal(uuid) to authenticated;
 
--- Users may submit pending withdrawals.
+-- Withdrawals are created only through public.request_withdrawal(), which
+-- enforces verified deposit, active package and earned-income checks. Never
+-- grant direct INSERT access to wallet_ledger for withdrawals.
 drop policy if exists "Users create withdrawal requests" on public.wallet_ledger;
-create policy "Users create withdrawal requests"
- on public.wallet_ledger
- for insert to authenticated
- with check (
-   user_id = auth.uid()
-   and type = 'withdrawal'
-   and status = 'pending'
- );
 
 -- Set the production admin account after creating it in Authentication > Users.
 update public.profiles

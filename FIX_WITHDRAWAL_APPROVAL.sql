@@ -154,6 +154,14 @@ begin
   loop
     v_found := true;
 
+    -- Re-check the request against the current withdrawal rules. Guarded so
+    -- this file still works before WITHDRAWAL_ELIGIBILITY.sql is installed.
+    if to_regprocedure('public.withdrawal_is_valid(uuid,numeric,timestamptz)') is not null then
+      if not public.withdrawal_is_valid(v_row.user_id, abs(v_row.amount), v_row.created_at) then
+        raise exception 'Withdrawal no longer passes eligibility checks';
+      end if;
+    end if;
+
     v_balance := (
       select wallet_balance
       from public.profiles

@@ -1,16 +1,23 @@
--- Withdrawal eligibility: earned income only
+-- Withdrawal eligibility: deposit + active package + earned income only
 -- Run this in the Supabase SQL Editor. Safe to re-run.
 --
--- New rule: deposited money cannot be withdrawn. A member must first buy an
--- approved package (investment), and only income EARNED AFTER that first
--- approved purchase is withdrawable. Welcome/gift promotional credits and
--- deposits/recharges are excluded. Pending AND completed withdrawals are
--- reserved so an approved payout cannot be requested a second time.
+-- New rule: deposited money cannot be withdrawn. A member must have a verified
+-- CBE deposit, an ACTIVE package (an approved purchase that still has payout
+-- days left), and only income EARNED AFTER that first approved purchase is
+-- withdrawable. Welcome/gift promotional credits and deposits/recharges are
+-- excluded. Pending AND completed withdrawals are reserved so an approved
+-- payout cannot be requested a second time. The requested amount must also be
+-- covered by the member's actual wallet balance, so income already spent on a
+-- package cannot be requested again.
 -- Withdrawals use fixed whole-ETB amounts only:
 -- 200, 300, 500, 1000, 1500, 3000, 5000, 10000, 20000, 30000.
 -- No in-between/custom amounts are accepted. A 10% whole-birr fee is retained
 -- by CAS; the member receives net. No withdrawals on Sunday, 3:00 AM -
 -- 11:00 PM EAT only, once/day.
+--
+-- Direct client INSERTs into wallet_ledger for withdrawals are blocked: every
+-- request must go through request_withdrawal(), so the eligibility checks
+-- below cannot be bypassed.
 
 -- Supabase SQL Editor may be impersonating "authenticated".
 -- Reset to the session owner (session_user = postgres) so DDL is allowed.
@@ -36,6 +43,120 @@ values
   ('withdrawal_fixed_amounts', '200,300,500,1000,1500,3000,5000,10000,20000,30000'),
   ('withdrawal_fee_percent', '10')
 on conflict (key) do nothing;
+
+-- 0) An active package is an approved purchase that still has payout days
+-- left. Claims are counted per purchase, matching claim_daily_income(). The
+-- optional p_at lets callers check the state when a request was created.
+create or replace function public.has_active_package_at(
+  p_user_id uuid,
+  p_at timestamptz
+)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $active$
+  select exists (
+    select 1
+    from public.purchases pu
+    where pu.user_id = p_user_id
+      and lower(coalesce(pu.status, '')) in ('approved', 'completed')
+      and pu.created_at <= p_at
+      and (
+        select count(*)
+        from public.wallet_ledger wl
+        where wl.user_id = pu.user_id
+          and wl.type = 'daily_income'
+          and wl.reference_id::text = pu.id::text
+          and wl.created_at <= p_at
+      ) < coalesce((
+        select nullif(value, '')::integer
+        from public.platform_settings
+        where key = 'recycle_duration_days'
+      ), 45)
+  );
+$active$;
+
+revoke all on function public.has_active_package_at(uuid, timestamptz) from public;
+
+create or replace function public.has_active_package(p_user_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $active_now$
+  select public.has_active_package_at(p_user_id, now());
+$active_now$;
+
+revoke all on function public.has_active_package(uuid) from public;
+
+-- Is an existing pending withdrawal still covered by earned income and the
+-- member's wallet balance? p_at is the request time so a package that expired
+-- after the request does not invalidate it, and so earlier requests are
+-- evaluated against the income/withdrawals that existed when they were made.
+-- Used by the admin queue and the cleanup script.
+create or replace function public.withdrawal_is_valid(
+  p_user_id uuid,
+  p_amount numeric,
+  p_at timestamptz
+)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $valid$
+  with first_purchase as (
+    select min(created_at) as invested_at
+    from public.purchases
+    where user_id = p_user_id
+      and lower(coalesce(status, '')) in ('approved', 'completed')
+      and created_at <= p_at
+  ),
+  earned as (
+    select coalesce(sum(l.amount), 0) as total
+    from public.wallet_ledger l
+    cross join first_purchase fp
+    where l.user_id = p_user_id
+      and l.status = 'completed'
+      and l.amount > 0
+      and fp.invested_at is not null
+      and l.created_at >= fp.invested_at
+      and l.created_at <= p_at
+      and lower(coalesce(l.type, '')) in (
+        'daily_income', 'team_commission', 'recruitment_bonus',
+        'referral_bonus', 'task_reward', 'commission', 'pay_income'
+      )
+  ),
+  outstanding as (
+    select coalesce(sum(abs(amount)), 0) as total
+    from public.wallet_ledger
+    where user_id = p_user_id
+      and type = 'withdrawal'
+      and lower(coalesce(status, '')) in ('pending', 'completed')
+      and created_at <= p_at
+  )
+  select
+    p_amount > 0
+    and exists (
+      select 1
+      from public.wallet_ledger
+      where user_id = p_user_id
+        and type in ('recharge', 'deposit')
+        and status = 'completed'
+        and amount > 0
+        and created_at <= p_at
+    )
+    and public.has_active_package_at(p_user_id, p_at)
+    and p_amount <= coalesce((
+      select wallet_balance from public.profiles where id = p_user_id
+    ), 0)
+    and (select total from outstanding) <= (select total from earned);
+$valid$;
+
+revoke all on function public.withdrawal_is_valid(uuid, numeric, timestamptz) from public;
 
 -- 1) Eligibility summary used by the app.
 create or replace function public.withdraw_eligibility()
@@ -81,10 +202,13 @@ as $wd$
       and lower(coalesce(status, '')) in ('pending', 'completed')
   )
   select
-    (select invested_at is not null from first_investment),
+    public.has_active_package(auth.uid()),
     (select total from earned_income),
     (select total from outstanding_withdrawals),
-    greatest(0, (select total from earned_income) - (select total from outstanding_withdrawals)),
+    greatest(0, least(
+      (select total from earned_income) - (select total from outstanding_withdrawals),
+      coalesce((select wallet_balance from public.profiles where id = auth.uid()), 0)
+    )),
     coalesce((select nullif(value, '')::numeric from public.platform_settings where key = 'minimum_withdrawal_amount'), 200);
 $wd$;
 
@@ -120,6 +244,7 @@ declare
   v_earned numeric;
   v_outstanding numeric;
   v_available numeric;
+  v_balance numeric;
   v_hash text;
   v_min numeric := coalesce((
     select nullif(value, '')::numeric
@@ -143,8 +268,16 @@ begin
   end if;
 
   -- Serialize requests from the same member so two simultaneous calls cannot
-  -- both pass the once/day and available-income checks.
-  perform 1 from public.profiles where id = v_user_id for update;
+  -- both pass the once/day and available-income checks. Read the real wallet
+  -- balance in the same lock so income already spent cannot be withdrawn.
+  select coalesce(wallet_balance, 0) into v_balance
+  from public.profiles
+  where id = v_user_id
+  for update;
+
+  if v_balance is null then
+    raise exception 'Profile not found';
+  end if;
 
   -- A member must have at least one verified CBE deposit before withdrawing.
   if not exists (
@@ -188,14 +321,10 @@ begin
     raise exception 'You can only request one withdrawal per day';
   end if;
 
-  -- A package must be approved before any withdrawal is allowed.
-  if not exists (
-    select 1
-    from public.purchases
-    where user_id = v_user_id
-      and lower(coalesce(status, '')) in ('approved', 'completed')
-  ) then
-    raise exception 'Buy a package before requesting a withdrawal';
+  -- The package must still be active (payout days remaining), not merely
+  -- approved at some point in the past.
+  if not public.has_active_package(v_user_id) then
+    raise exception 'An active package is required before requesting a withdrawal';
   end if;
 
   -- Only income earned after the first approved package counts.
@@ -226,7 +355,9 @@ begin
       and lower(coalesce(status, '')) in ('pending', 'completed')
   ), 0);
 
-  v_available := greatest(0, v_earned - v_outstanding);
+  -- Available = earned income not already requested, capped by the real
+  -- wallet balance so income already spent on a package cannot be withdrawn.
+  v_available := greatest(0, least(v_earned - v_outstanding, v_balance));
 
   -- Minimum earned income / minimum withdrawal amount.
   if v_available < v_min then
@@ -292,5 +423,56 @@ $wd$;
 
 revoke all on function public.request_withdrawal(numeric, text, text, text) from public;
 grant execute on function public.request_withdrawal(numeric, text, text, text) to authenticated;
+
+-- Admin queue: only pending withdrawals that still pass the rules. Invalid
+-- legacy rows stay hidden here; run REJECT_INVALID_WITHDRAWALS.sql to clear
+-- them from the table as well.
+create or replace function public.get_admin_pending_withdrawals()
+returns table (
+  id uuid,
+  user_id uuid,
+  amount numeric,
+  description text,
+  created_at timestamptz,
+  member_id text,
+  phone text,
+  payout_account text,
+  joined_at timestamptz
+)
+language plpgsql
+security definer
+set search_path = public
+as $adminwd$
+begin
+  if not public.is_admin() then
+    raise exception 'Admin access required';
+  end if;
+
+  return query
+  select
+    wl.id,
+    wl.user_id,
+    wl.amount,
+    wl.description,
+    wl.created_at,
+    p.member_id,
+    p.phone,
+    p.payout_account,
+    p.created_at
+  from public.wallet_ledger wl
+  join public.profiles p on p.id = wl.user_id
+  where wl.type = 'withdrawal'
+    and wl.status = 'pending'
+    and public.withdrawal_is_valid(wl.user_id, abs(wl.amount), wl.created_at)
+  order by wl.created_at desc;
+end;
+$adminwd$;
+
+revoke all on function public.get_admin_pending_withdrawals() from public;
+grant execute on function public.get_admin_pending_withdrawals() to authenticated;
+
+-- Withdrawals may only be created by request_withdrawal(). Remove the legacy
+-- direct-insert policy so a member cannot bypass the eligibility checks above.
+drop policy if exists "Users create withdrawal requests" on public.wallet_ledger;
 
 notify pgrst, 'reload schema';
