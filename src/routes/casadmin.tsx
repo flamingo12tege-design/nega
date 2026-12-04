@@ -2069,11 +2069,11 @@ function Page({
                     </div>
                   </div>
                   <div className={card}>
-                    <p className="font-bold">Verified deposits</p>
+                    <p className="font-bold">Deposits</p>
                     <div className="mt-3 divide-y">
                       {selectedUser.deposits.length === 0 ? (
                         <p className="py-3 text-sm text-muted-foreground">
-                          No verified CBE deposits recorded.
+                          No CBE deposits recorded.
                           {otherCredits > 0
                             ? ` ETB ${otherCredits.toLocaleString()} in bonuses, rewards and adjustments appears in transaction history.`
                             : ""}
