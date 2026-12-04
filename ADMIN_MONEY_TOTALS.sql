@@ -1,9 +1,9 @@
 -- Admin money totals RPC
 -- Run this in the Supabase SQL Editor. Safe to re-run.
 --
--- Powers the Overview money card: total deposited, total withdrawn and the
--- balance still sitting in member wallets. Summing on the server avoids the
--- 1000-row PostgREST cap that silently truncates client-side totals.
+-- Powers the Overview money card: total deposited, total withdrawn, the three
+-- fixed deposit deductions and the net balance left. Summing on the server
+-- avoids the 1000-row PostgREST cap that silently truncates client-side totals.
 
 reset role;
 
@@ -23,6 +23,9 @@ declare
   v_payouts integer;
   v_balance numeric;
   v_members integer;
+  v_development numeric;
+  v_account_rent numeric;
+  v_inviter_partner numeric;
 begin
   select lower(coalesce(role, '')) into v_role
   from public.profiles
@@ -37,6 +40,12 @@ begin
   from public.wallet_ledger
   where lower(coalesce(type, '')) in ('deposit', 'recharge')
     and lower(coalesce(status, '')) = 'completed';
+
+  -- Fixed cuts taken from every completed deposit. 10% + 5% + 30% = 45%, so
+  -- 55% of deposits stays before member withdrawals are paid out.
+  v_development := v_deposited * 0.10;
+  v_account_rent := v_deposited * 0.05;
+  v_inviter_partner := v_deposited * 0.30;
 
   select coalesce(sum(abs(amount)), 0), count(*)
     into v_withdrawn, v_payouts
@@ -54,6 +63,9 @@ begin
     'depositors', v_depositors,
     'withdrawn', v_withdrawn,
     'payouts', v_payouts,
+    'development', v_development,
+    'account_rent', v_account_rent,
+    'inviter_partner', v_inviter_partner,
     'balance', v_balance,
     'members', v_members
   );
