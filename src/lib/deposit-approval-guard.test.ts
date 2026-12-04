@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 
 function approveRechargeSql(file = "AUTO_APPROVE_RECHARGE.sql"): string {
   const sql = readFileSync(file, "utf8");
-  const start = sql.indexOf("create or replace function public.approve_recharge");
+  const start = sql.indexOf(
+    "create or replace function public.approve_recharge",
+  );
   expect(start, `no approve_recharge in ${file}`).toBeGreaterThan(-1);
   const marker = sql.slice(start).match(/\$[a-z_]*\$/i)?.[0];
   expect(marker, `no dollar quote in ${file}`).toBeTruthy();
@@ -20,9 +22,12 @@ function approveRechargeUi(): string {
 }
 
 describe("deposit approval guards", () => {
-  it("refuses to approve a recharge that has no receipt image", () => {
-    expect(approveRechargeSql()).toMatch(/receipt image is required/i);
+  it("refuses to approve a recharge with neither a receipt image nor a reference", () => {
+    expect(approveRechargeSql()).toMatch(
+      /receipt image or FT transaction reference is required/i,
+    );
     expect(approveRechargeSql()).toMatch(/v_proof/);
+    expect(approveRechargeSql()).toMatch(/v_ref/);
   });
 
   it("refuses a receipt path that has no uploaded file", () => {
@@ -31,7 +36,9 @@ describe("deposit approval guards", () => {
   });
 
   it("does not write a second audit entry from the browser after approving", () => {
-    expect(approveRechargeUi()).not.toMatch(/logAdmin\(\s*["']deposit\.approved["']/);
+    expect(approveRechargeUi()).not.toMatch(
+      /logAdmin\(\s*["']deposit\.approved["']/,
+    );
   });
 
   it("rejects a fabricated receipt path when the ledger row is created", () => {
@@ -48,7 +55,9 @@ describe("deposit approval guards", () => {
       "SUPABASE_AUTH_SETUP.sql",
     ]) {
       const fn = approveRechargeSql(file);
-      expect(fn, file).toMatch(/receipt image is required/i);
+      expect(fn, file).toMatch(
+        /receipt image or FT transaction reference is required/i,
+      );
       expect(fn, file).toMatch(/storage\.objects/);
       expect(fn, file).toMatch(/receipt image was not found/i);
     }

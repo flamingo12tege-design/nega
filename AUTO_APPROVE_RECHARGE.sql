@@ -414,21 +414,26 @@ begin
       raise exception 'Deposit amount must be a whole ETB amount';
     end if;
 
-    if coalesce(btrim(coalesce(v_proof, '')), '') = '' then
-      raise exception 'A receipt image is required before a deposit can be approved';
+    if coalesce(btrim(coalesce(v_proof, '')), '') = ''
+       and coalesce(btrim(coalesce(v_ref, '')), '') = '' then
+      raise exception 'A receipt image or FT transaction reference is required before a deposit can be approved';
     end if;
 
-    if not (btrim(v_proof) like v_user_id::text || '/%') then
-      raise exception 'The receipt image does not belong to this member';
-    end if;
+    -- Only validate the receipt path when one was supplied. A typed FT
+    -- reference is a valid deposit method, so it must not require a screenshot.
+    if coalesce(btrim(coalesce(v_proof, '')), '') <> '' then
+      if not (btrim(v_proof) like v_user_id::text || '/%') then
+        raise exception 'The receipt image does not belong to this member';
+      end if;
 
-    if not exists (
-      select 1
-      from storage.objects
-      where bucket_id = 'recharge-proofs'
-        and name = btrim(v_proof)
-    ) then
-      raise exception 'The receipt image was not found in storage';
+      if not exists (
+        select 1
+        from storage.objects
+        where bucket_id = 'recharge-proofs'
+          and name = btrim(v_proof)
+      ) then
+        raise exception 'The receipt image was not found in storage';
+      end if;
     end if;
 
     if v_user_id = auth.uid() then
