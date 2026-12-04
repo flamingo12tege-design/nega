@@ -5,8 +5,8 @@
 -- insert a pending withdrawal directly. This clears those rows from the admin
 -- queue. Rejected rows stay in history and can never be approved.
 --
--- 1. Run the SELECT to preview what will be rejected.
--- 2. Run the UPDATE to reject them.
+-- Running this whole file previews nothing and rejects immediately. To preview
+-- first, highlight and run only the SELECT below, then run the whole file.
 
 reset role;
 
@@ -24,7 +24,7 @@ from public.wallet_ledger wl
 left join public.profiles p on p.id = wl.user_id
 where wl.type = 'withdrawal'
   and wl.status = 'pending'
-  and not public.withdrawal_is_valid(wl.user_id, abs(wl.amount))
+  and not public.withdrawal_is_valid(wl.user_id, abs(wl.amount), wl.created_at)
 order by wl.created_at;
 
 -- Reject every invalid pending withdrawal.

@@ -884,7 +884,15 @@ function Page({
       return;
     }
 
-    // Fallback before WITHDRAWAL_ELIGIBILITY.sql is re-run: show pending rows.
+    // Only fall back when the RPC is truly missing (SQL not re-run yet). Any
+    // other error must not expose unverified rows to the admin queue.
+    const missingRpc =
+      !!validError &&
+      /could not find the function|does not exist|schema cache/i.test(
+        validError.message,
+      );
+    if (!missingRpc) return;
+
     const { data, error } = await supabase
       .from("wallet_ledger")
       .select("id,user_id,amount,description,created_at")
