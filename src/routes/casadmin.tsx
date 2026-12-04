@@ -601,17 +601,11 @@ function Page({
     withdrawn: number;
     depositors: number;
     payouts: number;
-    development: number;
-    accountRent: number;
-    inviterPartner: number;
   }>({
     deposited: 0,
     withdrawn: 0,
     depositors: 0,
     payouts: 0,
-    development: 0,
-    accountRent: 0,
-    inviterPartner: 0,
   });
   const [activePackages, setActivePackages] = useState(0);
   const [pendingWithdrawals, setPendingWithdrawals] = useState<
@@ -1064,15 +1058,9 @@ function Page({
   );
   const moreActive = moreTabs.some((entry) => entry.k === tab);
   const ledgerBadge = pendingRecharges.length + pendingWithdrawals.length;
-  // Every completed deposit is reduced by three fixed cuts: 10% development,
-  // 5% account rent and 30% inviter partner. Withdrawals are then paid from
-  // what remains, so the card shows the real cash the business keeps.
-  const totalDeductions =
-    moneyTotals.development +
-    moneyTotals.accountRent +
-    moneyTotals.inviterPartner;
-  const balanceLeft =
-    moneyTotals.deposited - totalDeductions - moneyTotals.withdrawn;
+  // The admin's definition of "balance left": money deposited minus money
+  // already paid out. It is a cash-flow figure, not the wallet total.
+  const balanceLeft = moneyTotals.deposited - moneyTotals.withdrawn;
   const completedDeposits = depositHistory.filter(
     (row) => row.status === "completed",
   );
@@ -1435,17 +1423,11 @@ function Page({
 
     if (!totals.error && totals.data) {
       const row = totals.data as Record<string, unknown>;
-      const deposited = Math.abs(Number(row["deposited"] ?? 0));
       setMoneyTotals({
-        deposited,
+        deposited: Math.abs(Number(row["deposited"] ?? 0)),
         withdrawn: Math.abs(Number(row["withdrawn"] ?? 0)),
         depositors: Number(row["depositors"] ?? 0),
         payouts: Number(row["payouts"] ?? 0),
-        // The SQL function reports the split; older installs fall back to the
-        // same fixed percentages so the card never shows a zero deduction.
-        development: Number(row["development"] ?? deposited * 0.1),
-        accountRent: Number(row["account_rent"] ?? deposited * 0.05),
-        inviterPartner: Number(row["inviter_partner"] ?? deposited * 0.3),
       });
       return;
     }
@@ -1466,21 +1448,17 @@ function Page({
     ]);
     const depositRows = deposits ?? [];
     const withdrawalRows = withdrawals ?? [];
-    const deposited = depositRows.reduce(
-      (sum, row) => sum + Math.abs(Number(row.amount) || 0),
-      0,
-    );
     setMoneyTotals({
-      deposited,
+      deposited: depositRows.reduce(
+        (sum, row) => sum + Math.abs(Number(row.amount) || 0),
+        0,
+      ),
       withdrawn: withdrawalRows.reduce(
         (sum, row) => sum + Math.abs(Number(row.amount) || 0),
         0,
       ),
       depositors: new Set(depositRows.map((row) => row.user_id)).size,
       payouts: withdrawalRows.length,
-      development: deposited * 0.1,
-      accountRent: deposited * 0.05,
-      inviterPartner: deposited * 0.3,
     });
   };
 
@@ -1627,7 +1605,7 @@ function Page({
                       Money flow
                     </p>
 
-                    <div className="mt-3 grid grid-cols-2 gap-3">
+                    <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
                       <div className="rounded-2xl bg-white/10 p-3">
                         <p className="text-[11px] font-semibold text-primary-foreground/70">
                           Total deposited
@@ -1653,79 +1631,24 @@ function Page({
                           payouts
                         </p>
                       </div>
-                    </div>
 
-                    {/* Every completed deposit carries the same three cuts. */}
-                    <div className="mt-3 rounded-2xl bg-white/10 p-3.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-primary-foreground/70">
-                          Fixed deductions
+                      <div className="col-span-2 rounded-2xl bg-white/10 p-3 ring-1 ring-accent/40 sm:col-span-1">
+                        <p className="text-[11px] font-semibold text-primary-foreground/70">
+                          Balance left
                         </p>
-                        <span className="rounded-full bg-primary-foreground/10 px-2 py-0.5 text-[10px] font-bold tabular-nums text-primary-foreground/70">
-                          45% of deposits
-                        </span>
+                        <p className="mt-1 break-words text-xl font-extrabold tracking-tight text-accent tabular-nums sm:text-2xl">
+                          {etb(balanceLeft)}
+                        </p>
+                        <p className="mt-0.5 break-words text-[11px] text-primary-foreground/60">
+                          {etb(moneyTotals.deposited)} −{" "}
+                          {etb(moneyTotals.withdrawn)}
+                        </p>
                       </div>
-                      <div className="mt-2.5 space-y-2">
-                        {[
-                          {
-                            label: "Development",
-                            rate: "10%",
-                            value: moneyTotals.development,
-                          },
-                          {
-                            label: "Account rent",
-                            rate: "5%",
-                            value: moneyTotals.accountRent,
-                          },
-                          {
-                            label: "Inviter partner",
-                            rate: "30%",
-                            value: moneyTotals.inviterPartner,
-                          },
-                        ].map((item) => (
-                          <div
-                            key={item.label}
-                            className="flex items-center justify-between gap-3 text-xs"
-                          >
-                            <span className="flex min-w-0 items-center gap-2 text-primary-foreground/70">
-                              <span className="rounded-md bg-primary-foreground/10 px-1.5 py-0.5 text-[10px] font-bold tabular-nums">
-                                {item.rate}
-                              </span>
-                              <span className="truncate">{item.label}</span>
-                            </span>
-                            <span className="shrink-0 font-bold tabular-nums">
-                              −{etb(item.value)}
-                            </span>
-                          </div>
-                        ))}
-                        <div className="flex items-center justify-between gap-3 border-t border-white/15 pt-2 text-xs">
-                          <span className="font-semibold text-primary-foreground/80">
-                            Total deductions
-                          </span>
-                          <span className="shrink-0 font-extrabold tabular-nums">
-                            −{etb(totalDeductions)}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="mt-3 rounded-2xl bg-white/10 p-4 ring-1 ring-accent/40">
-                      <p className="text-[11px] font-semibold text-primary-foreground/70">
-                        Net balance left
-                      </p>
-                      <p className="mt-1 break-words text-2xl font-extrabold tracking-tight text-accent tabular-nums sm:text-3xl">
-                        {etb(balanceLeft)}
-                      </p>
-                      <p className="mt-1 break-words text-[11px] leading-4 text-primary-foreground/60">
-                        {etb(moneyTotals.deposited)} − {etb(totalDeductions)}{" "}
-                        deductions − {etb(moneyTotals.withdrawn)} withdrawn
-                      </p>
                     </div>
 
                     <p className="mt-3 text-[11px] text-primary-foreground/60">
-                      {members.length.toLocaleString()} members · deductions
-                      apply to completed deposits, pending withdrawals are
-                      deducted once approved
+                      {members.length.toLocaleString()} members · pending
+                      withdrawals are deducted once approved
                     </p>
                   </div>
                 </div>
