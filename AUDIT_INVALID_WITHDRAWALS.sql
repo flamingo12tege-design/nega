@@ -41,8 +41,11 @@ calc as (
       select 1
       from public.wallet_ledger d
       where d.user_id = b.user_id
-        and d.type in ('recharge', 'deposit')
-        and d.status = 'completed'
+        and lower(coalesce(d.type, '')) in ('recharge', 'deposit')
+        and lower(coalesce(d.status, '')) in (
+          'completed', 'complete', 'approved', 'success', 'successful',
+          'verified', 'confirmed', 'paid'
+        )
         and d.amount > 0
         and d.created_at <= b.created_at
     ) as has_deposit,

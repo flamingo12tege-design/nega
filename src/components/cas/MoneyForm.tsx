@@ -141,6 +141,17 @@ export function MoneyForm({
           });
           return;
         }
+        if (/not verified yet|deposit is not verified/i.test(message)) {
+          toast.error("Deposit not verified yet", { description: message });
+          return;
+        }
+        if (/verified cbe deposit is required/i.test(message)) {
+          toast.error("Verified deposit required", {
+            description:
+              "Make a CBE deposit and wait for it to be approved before withdrawing.",
+          });
+          return;
+        }
         if (
           /could not find the function|does not exist|unexpected argument|unknown function/i.test(
             message,

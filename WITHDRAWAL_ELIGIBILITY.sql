@@ -144,8 +144,11 @@ as $valid$
       select 1
       from public.wallet_ledger
       where user_id = p_user_id
-        and type in ('recharge', 'deposit')
-        and status = 'completed'
+        and lower(coalesce(type, '')) in ('recharge', 'deposit')
+        and lower(coalesce(status, '')) in (
+          'completed', 'complete', 'approved', 'success', 'successful',
+          'verified', 'confirmed', 'paid'
+        )
         and amount > 0
         and created_at <= p_at
     )
@@ -245,6 +248,7 @@ declare
   v_outstanding numeric;
   v_available numeric;
   v_balance numeric;
+  v_deposit_status text;
   v_hash text;
   v_min numeric := coalesce((
     select nullif(value, '')::numeric
@@ -280,15 +284,32 @@ begin
   end if;
 
   -- A member must have at least one verified CBE deposit before withdrawing.
+  -- Case-insensitive and tolerant of legacy status labels, so an approved
+  -- deposit can never be reported as missing.
   if not exists (
     select 1
     from public.wallet_ledger
     where user_id = v_user_id
-      and type in ('recharge', 'deposit')
-      and status = 'completed'
+      and lower(coalesce(type, '')) in ('recharge', 'deposit')
+      and lower(coalesce(status, '')) in (
+        'completed', 'complete', 'approved', 'success', 'successful',
+        'verified', 'confirmed', 'paid'
+      )
       and amount > 0
   ) then
-    raise exception 'A verified CBE deposit is required before requesting a withdrawal';
+    select lower(coalesce(status, '')) into v_deposit_status
+    from public.wallet_ledger
+    where user_id = v_user_id
+      and lower(coalesce(type, '')) in ('recharge', 'deposit')
+      and amount > 0
+    order by created_at desc
+    limit 1;
+
+    if v_deposit_status is null then
+      raise exception 'A verified CBE deposit is required before requesting a withdrawal';
+    end if;
+
+    raise exception 'Your deposit is not verified yet (status: %). Ask an admin to approve it before withdrawing.', v_deposit_status;
   end if;
 
   if v_amount <= 0 then

@@ -234,8 +234,11 @@ begin
     select 1
     from public.wallet_ledger
     where user_id = v_user_id
-      and type in ('recharge', 'deposit')
-      and status = 'completed'
+      and lower(coalesce(type, '')) in ('recharge', 'deposit')
+      and lower(coalesce(status, '')) in (
+        'completed', 'complete', 'approved', 'success', 'successful',
+        'verified', 'confirmed', 'paid'
+      )
       and amount > 0
   ) then
     raise exception 'A verified CBE deposit is required before buying a package';
