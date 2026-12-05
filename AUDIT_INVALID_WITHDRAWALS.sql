@@ -9,7 +9,7 @@
 -- today's balance would wrongly flag completed payouts as invalid.
 --
 -- "Invalid" means the request did not have, at that moment:
---   1. a verified CBE deposit,
+--   1. a verified CBE deposit (or a package approved before the grandfather cutoff),
 --   2. an active package (payout days left),
 --   3. enough earned income after outstanding withdrawals,
 --   4. an amount covered by the wallet balance.
@@ -37,18 +37,7 @@ with base as (
 calc as (
   select
     b.*,
-    exists (
-      select 1
-      from public.wallet_ledger d
-      where d.user_id = b.user_id
-        and lower(coalesce(d.type, '')) in ('recharge', 'deposit')
-        and lower(coalesce(d.status, '')) in (
-          'completed', 'complete', 'approved', 'success', 'successful',
-          'verified', 'confirmed', 'paid'
-        )
-        and d.amount > 0
-        and d.created_at <= b.created_at
-    ) as has_deposit,
+    public.has_verified_deposit_at(b.user_id, b.created_at) as has_deposit,
     exists (
       select 1
       from public.purchases pu
@@ -127,7 +116,7 @@ report as (
     end as valid_now_pending,
     concat_ws(' · ',
       case when not c.has_deposit
-        then 'No verified deposit before request' end,
+        then 'No verified deposit or admin activation before request' end,
       case when not c.has_active_package
         then 'No active package at request' end,
       case when c.gross > c.balance_at_request

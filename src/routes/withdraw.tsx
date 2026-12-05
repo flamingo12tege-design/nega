@@ -40,6 +40,7 @@ export const Route = createFileRoute("/withdraw")({
 
 type Eligibility = {
   has_package: boolean;
+  has_deposit: boolean;
   earned: number;
   pending: number;
   available: number;
@@ -270,6 +271,9 @@ function Page() {
       if (!rpcError && row) {
         setEligibility({
           has_package: row["has_package"] === true,
+          // Only block when the database explicitly says false. An older RPC
+          // without this column must not lock the member out.
+          has_deposit: row["has_deposit"] === false ? false : true,
           earned: Number(row["earned"] ?? 0),
           pending: Number(row["pending"] ?? 0),
           available: Number(row["available"] ?? 0),
@@ -316,6 +320,9 @@ function Page() {
         .reduce((sum, r) => sum + Math.abs(r.amount), 0);
       setEligibility({
         has_package: investedAt !== null,
+        // The fallback cannot see the grandfather rule reliably, so do not
+        // block; request_withdrawal() remains the authority.
+        has_deposit: true,
         earned,
         pending: reserved,
         available: Math.max(
@@ -422,7 +429,8 @@ function Page() {
           </div>
         </section>
 
-        {eligibility?.has_package !== false &&
+        {eligibility?.has_deposit !== false &&
+          eligibility?.has_package !== false &&
           (!eligibility || remaining > 0 ? (
             <section className="rounded-[24px] bg-card p-5 shadow-card">
               {!eligibility ? (
@@ -517,6 +525,32 @@ function Page() {
             </section>
           ))}
 
+        {eligibility?.has_deposit === false && (
+          <section className="rounded-[24px] bg-card p-5 shadow-card">
+            <div className="flex items-start gap-3">
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-tint-orange text-accent">
+                <ArrowUpRight className="h-5 w-5" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-extrabold text-primary">
+                  Deposit verification required
+                </p>
+                <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                  Make a CBE deposit and wait for it to be approved before
+                  requesting a payout.
+                </p>
+                <Link
+                  to="/wallet"
+                  className="press mt-3 inline-flex items-center gap-2 rounded-xl bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground"
+                >
+                  Make a deposit
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+            </div>
+          </section>
+        )}
+
         {eligibility?.has_package === false && (
           <section className="rounded-[24px] bg-card p-5 shadow-card">
             <div className="flex items-start gap-3">
@@ -545,30 +579,32 @@ function Page() {
 
         <OperatingWindow />
 
-        {eligibility?.has_package && remaining <= 0 && (
-          <section className="rounded-[24px] bg-card p-5 shadow-card ring-1 ring-accent/15">
-            <div className="mb-5 flex items-start justify-between gap-3">
-              <div>
-                <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-accent">
-                  Request payout
-                </p>
-                <h2 className="mt-1 text-lg font-extrabold tracking-tight text-primary">
-                  Send to your CBE account
-                </h2>
+        {eligibility?.has_package &&
+          eligibility?.has_deposit !== false &&
+          remaining <= 0 && (
+            <section className="rounded-[24px] bg-card p-5 shadow-card ring-1 ring-accent/15">
+              <div className="mb-5 flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-accent">
+                    Request payout
+                  </p>
+                  <h2 className="mt-1 text-lg font-extrabold tracking-tight text-primary">
+                    Send to your CBE account
+                  </h2>
+                </div>
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-tint-orange text-accent">
+                  <ArrowUpRight className="h-5 w-5" />
+                </span>
               </div>
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-tint-orange text-accent">
-                <ArrowUpRight className="h-5 w-5" />
-              </span>
-            </div>
-            <MoneyForm
-              kind="Withdraw"
-              max={available}
-              minimumWithdrawal={minAmount}
-              payoutAccount={payoutAccount}
-              embedded
-            />
-          </section>
-        )}
+              <MoneyForm
+                kind="Withdraw"
+                max={available}
+                minimumWithdrawal={minAmount}
+                payoutAccount={payoutAccount}
+                embedded
+              />
+            </section>
+          )}
       </div>
     </div>
   );

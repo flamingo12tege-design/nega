@@ -4,7 +4,9 @@
 -- New rule: deposited money cannot be withdrawn. A member must have a verified
 -- CBE deposit, an ACTIVE package (an approved purchase that still has payout
 -- days left), and only income EARNED AFTER that first approved purchase is
--- withdrawable. Welcome/gift promotional credits and deposits/recharges are
+-- withdrawable. Packages already approved before the one-time grandfather
+-- cutoff are accepted as verification; packages approved after it need a real
+-- approved deposit. Welcome/gift promotional credits and deposits/recharges are
 -- excluded. Pending AND completed withdrawals are reserved so an approved
 -- payout cannot be requested a second time. The requested amount must also be
 -- covered by the member's actual wallet balance, so income already spent on a
@@ -42,6 +44,17 @@ insert into public.platform_settings (key, value)
 values
   ('withdrawal_fixed_amounts', '200,300,500,1000,1500,3000,5000,10000,20000,30000'),
   ('withdrawal_fee_percent', '10')
+on conflict (key) do nothing;
+
+-- One-time grandfather cutoff. Members whose package was already approved
+-- before this moment are treated as verified, so existing earners are not
+-- locked out. Anything approved after it must be backed by an approved deposit.
+-- Set once: re-running this file never moves the cutoff.
+insert into public.platform_settings (key, value)
+values (
+  'payout_grandfather_cutoff',
+  to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
+)
 on conflict (key) do nothing;
 
 -- 0) An active package is an approved purchase that still has payout days
@@ -92,6 +105,62 @@ $active_now$;
 
 revoke all on function public.has_active_package(uuid) from public;
 
+-- Has this member been verified for payouts? A real completed CBE deposit
+-- always counts. A package that was already approved before the one-time
+-- grandfather cutoff also counts, so members who were earning before the strict
+-- deposit flow are not locked out. Packages approved after the cutoff do NOT
+-- count: from then on a member must have an approved deposit first.
+create or replace function public.has_verified_deposit_at(
+  p_user_id uuid,
+  p_at timestamptz
+)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $deposit$
+  select
+    exists (
+      select 1
+      from public.wallet_ledger d
+      where d.user_id = p_user_id
+        and lower(coalesce(d.type, '')) in ('recharge', 'deposit')
+        and lower(coalesce(d.status, '')) in (
+          'completed', 'complete', 'approved', 'success', 'successful',
+          'verified', 'confirmed', 'paid'
+        )
+        and d.amount > 0
+        and d.created_at <= p_at
+    )
+    or exists (
+      select 1
+      from public.purchases pu
+      where pu.user_id = p_user_id
+        and lower(coalesce(pu.status, '')) in ('approved', 'completed')
+        and pu.created_at <= p_at
+        and pu.created_at < coalesce((
+          select nullif(value, '')::timestamptz
+          from public.platform_settings
+          where key = 'payout_grandfather_cutoff'
+        ), '-infinity'::timestamptz)
+    );
+$deposit$;
+
+revoke all on function public.has_verified_deposit_at(uuid, timestamptz) from public;
+
+create or replace function public.has_verified_deposit(p_user_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $deposit_now$
+  select public.has_verified_deposit_at(p_user_id, now());
+$deposit_now$;
+
+revoke all on function public.has_verified_deposit(uuid) from public;
+
 -- Is an existing pending withdrawal still covered by earned income and the
 -- member's wallet balance? p_at is the request time so a package that expired
 -- after the request does not invalidate it, and so earlier requests are
@@ -140,18 +209,7 @@ as $valid$
   )
   select
     p_amount > 0
-    and exists (
-      select 1
-      from public.wallet_ledger
-      where user_id = p_user_id
-        and lower(coalesce(type, '')) in ('recharge', 'deposit')
-        and lower(coalesce(status, '')) in (
-          'completed', 'complete', 'approved', 'success', 'successful',
-          'verified', 'confirmed', 'paid'
-        )
-        and amount > 0
-        and created_at <= p_at
-    )
+    and public.has_verified_deposit_at(p_user_id, p_at)
     and public.has_active_package_at(p_user_id, p_at)
     and p_amount <= coalesce((
       select wallet_balance from public.profiles where id = p_user_id
@@ -161,10 +219,14 @@ $valid$;
 
 revoke all on function public.withdrawal_is_valid(uuid, numeric, timestamptz) from public;
 
--- 1) Eligibility summary used by the app.
+-- 1) Eligibility summary used by the app. The return shape changed, so drop
+-- the old function first (create or replace cannot change the OUT columns).
+drop function if exists public.withdraw_eligibility();
+
 create or replace function public.withdraw_eligibility()
 returns table (
   has_package boolean,
+  has_deposit boolean,
   earned numeric,
   pending numeric,
   available numeric,
@@ -206,6 +268,7 @@ as $wd$
   )
   select
     public.has_active_package(auth.uid()),
+    public.has_verified_deposit(auth.uid()),
     (select total from earned_income),
     (select total from outstanding_withdrawals),
     greatest(0, least(
@@ -249,6 +312,7 @@ declare
   v_available numeric;
   v_balance numeric;
   v_deposit_status text;
+  v_member_id text;
   v_hash text;
   v_min numeric := coalesce((
     select nullif(value, '')::numeric
@@ -274,7 +338,8 @@ begin
   -- Serialize requests from the same member so two simultaneous calls cannot
   -- both pass the once/day and available-income checks. Read the real wallet
   -- balance in the same lock so income already spent cannot be withdrawn.
-  select coalesce(wallet_balance, 0) into v_balance
+  select coalesce(wallet_balance, 0), member_id
+  into v_balance, v_member_id
   from public.profiles
   where id = v_user_id
   for update;
@@ -283,20 +348,11 @@ begin
     raise exception 'Profile not found';
   end if;
 
-  -- A member must have at least one verified CBE deposit before withdrawing.
-  -- Case-insensitive and tolerant of legacy status labels, so an approved
-  -- deposit can never be reported as missing.
-  if not exists (
-    select 1
-    from public.wallet_ledger
-    where user_id = v_user_id
-      and lower(coalesce(type, '')) in ('recharge', 'deposit')
-      and lower(coalesce(status, '')) in (
-        'completed', 'complete', 'approved', 'success', 'successful',
-        'verified', 'confirmed', 'paid'
-      )
-      and amount > 0
-  ) then
+  -- A member must be verified for payouts before withdrawing: either a real
+  -- completed CBE deposit, or an admin-activated package. admin_activate_package
+  -- deliberately creates an approved package with no deposit, so without the
+  -- second check those members could earn but never withdraw.
+  if not public.has_verified_deposit(v_user_id) then
     select lower(coalesce(status, '')) into v_deposit_status
     from public.wallet_ledger
     where user_id = v_user_id
@@ -306,10 +362,10 @@ begin
     limit 1;
 
     if v_deposit_status is null then
-      raise exception 'A verified CBE deposit is required before requesting a withdrawal';
+      raise exception 'A verified CBE deposit is required before requesting a withdrawal (member: %)', v_member_id;
     end if;
 
-    raise exception 'Your deposit is not verified yet (status: %). Ask an admin to approve it before withdrawing.', v_deposit_status;
+    raise exception 'Your deposit is not verified yet (status: %, member: %). Ask an admin to approve it before withdrawing.', v_deposit_status, v_member_id;
   end if;
 
   if v_amount <= 0 then
@@ -345,7 +401,7 @@ begin
   -- The package must still be active (payout days remaining), not merely
   -- approved at some point in the past.
   if not public.has_active_package(v_user_id) then
-    raise exception 'An active package is required before requesting a withdrawal';
+    raise exception 'An active package is required before requesting a withdrawal (member: %)', v_member_id;
   end if;
 
   -- Only income earned after the first approved package counts.
