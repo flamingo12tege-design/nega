@@ -12,6 +12,7 @@ import {
   Users,
   type LucideIcon,
 } from "lucide-react";
+import freeTaskProduct from "@/assets/free-task-product.jpg";
 import { rewardRules } from "@/lib/mock-data";
 import {
   claimStatus,
@@ -29,7 +30,6 @@ import {
 import { actions, useReferral, useStore } from "@/lib/store";
 import { supabase } from "@/lib/supabase";
 import { PageHeader, Section } from "@/components/cas/AppShell";
-import { FreeTaskGiftIcon } from "@/components/cas/MoneyIcons";
 import { IncomeSuccessModal } from "@/components/cas/IncomeSuccessModal";
 import type { TaskStatus } from "@/lib/mock-data";
 import { walletQueryKey } from "@/lib/use-supabase-wallet";
@@ -414,10 +414,13 @@ function Page() {
         >
           <div className="rounded-3xl bg-card p-4 shadow-card ring-1 ring-border/50">
             <div className="flex items-start gap-3">
-              <span
-                className={`grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-tint-orange/70 ${freeTask.claimable ? "gift-float" : ""}`}
-              >
-                <FreeTaskGiftIcon className="h-11 w-11 drop-shadow-sm" />
+              <span className="grid h-24 w-16 shrink-0 place-items-center overflow-hidden rounded-2xl bg-white ring-1 ring-border/50">
+                <img
+                  src={freeTaskProduct}
+                  alt="Free task product"
+                  className="h-full w-full object-contain"
+                  loading="lazy"
+                />
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex items-start justify-between gap-2">
