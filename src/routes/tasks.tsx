@@ -347,7 +347,7 @@ function Page() {
     setSuccess({
       title: "Income!",
       amount: Math.round(amount),
-      label: "Free new user task",
+      label: "Free Water Bottle",
     });
   };
 
@@ -425,7 +425,7 @@ function Page() {
               <div className="min-w-0 flex-1">
                 <div className="flex items-start justify-between gap-2">
                   <p className="text-[15px] font-extrabold leading-tight text-primary">
-                    Free daily task
+                    Free Water Bottle
                   </p>
                   <span className="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-[10px] font-bold text-primary">
                     Free

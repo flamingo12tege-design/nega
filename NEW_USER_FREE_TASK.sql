@@ -147,7 +147,7 @@ begin
     user_id, amount, type, status, reference_id, claim_date, description
   ) values (
     v_user_id, v_amount, 'task_reward', 'completed', v_reference, v_today,
-    'Free new user task'
+    'Free Water Bottle'
   );
 
   update public.profiles
