@@ -22,6 +22,7 @@ import {
   type DailyClaim,
 } from "@/lib/daily-income";
 import { etb, fmtDate } from "@/lib/format";
+import { normalizeEthiopianPhone } from "@/lib/phone";
 import {
   NEW_USER_TASK_AMOUNT,
   NEW_USER_TASK_DAYS,
@@ -133,18 +134,28 @@ function Page() {
     100,
     Math.round((taskClaimedDays / taskDays) * 100),
   );
+  // The RPC rejects claims without a valid Ethiopian phone. Surface that here
+  // instead of leaving a button that looks ready but always fails.
+  const freeTaskPhoneMissing =
+    freeTask.visible &&
+    profileQuery.isSuccess &&
+    !normalizeEthiopianPhone(profileQuery.data?.phone ?? "");
   const freeTaskLabel = claimingTask
     ? "Claiming…"
     : freeTask.claimedToday
       ? "Claimed today"
-      : freeTask.claimable
-        ? "Claim today"
-        : "Completed";
+      : freeTaskPhoneMissing
+        ? "Phone required"
+        : freeTask.claimable
+          ? "Claim today"
+          : "Completed";
   const FreeTaskButtonIcon = claimingTask
     ? Loader2
-    : freeTask.claimable && !freeTask.claimedToday
-      ? ArrowRight
-      : Check;
+    : freeTaskPhoneMissing
+      ? Check
+      : freeTask.claimable && !freeTask.claimedToday
+        ? ArrowRight
+        : Check;
 
   const purchases = useMemo(
     () =>
@@ -326,6 +337,14 @@ function Page() {
         toast.error("Phone number required", {
           description: "Add a valid phone number to claim the free task.",
         });
+      } else if (
+        /could not find the function|does not exist|unknown function/i.test(
+          message,
+        )
+      ) {
+        toast.error("Free task is not available right now", {
+          description: "Please try again later or contact support.",
+        });
       } else {
         toast.error("Could not claim free task", {
           description: message || "Please try again.",
@@ -467,11 +486,24 @@ function Page() {
               </p>
             ) : null}
 
+            {freeTaskPhoneMissing && (
+              <p className="mt-3 rounded-xl bg-tint-rose px-3 py-2 text-xs leading-5 text-destructive">
+                Your account needs a valid Ethiopian phone number to claim this
+                task.{" "}
+                <Link to="/support" className="font-bold underline">
+                  Contact support
+                </Link>
+                .
+              </p>
+            )}
+
             <button
               type="button"
-              disabled={!freeTask.claimable || claimingTask}
+              disabled={
+                !freeTask.claimable || claimingTask || freeTaskPhoneMissing
+              }
               aria-label={
-                freeTask.claimable
+                freeTask.claimable && !freeTaskPhoneMissing
                   ? `Claim ${etb(taskAmount)} daily reward`
                   : freeTaskLabel
               }
@@ -506,7 +538,7 @@ function Page() {
             </p>
             <Link
               to="/appliances"
-              className="press mt-4 inline-block rounded-xl bg-accent px-5 py-2.5 text-sm font-bold text-accent-foreground"
+              className="press mt-4 inline-block rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground"
             >
               Browse packages
             </Link>
