@@ -16,6 +16,15 @@ export const todayKey = (now: Date = new Date()) => {
   return `${parts["year"]}-${parts["month"]}-${parts["day"]}`;
 };
 
+const eatWeekdayFormatter = new Intl.DateTimeFormat("en-US", {
+  timeZone: "Africa/Addis_Ababa",
+  weekday: "short",
+});
+
+/** Sunday in Ethiopian (EAT) time. Claims are paused for everyone on Sunday. */
+export const isSundayEat = (now: Date = new Date()): boolean =>
+  eatWeekdayFormatter.format(now) === "Sun";
+
 export const claimsForPackage = (claims: DailyClaim[], purchaseId: string) =>
   claims.filter((claim) => claim.purchaseId === purchaseId);
 

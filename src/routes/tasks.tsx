@@ -17,6 +17,7 @@ import { rewardRules } from "@/lib/mock-data";
 import {
   claimStatus,
   claimedDays,
+  isSundayEat,
   todayKey,
   totalClaimed,
   type DailyClaim,
@@ -211,9 +212,19 @@ function Page() {
     commissionClaimedToday ? 0 : Math.round(dailyCommission),
   );
   const claimed = totalClaimed(claims);
+  // Sunday closes task/income claims for everyone, including active packages.
+  const sundayClosed = isSundayEat();
+  const claimableToday = sundayClosed ? 0 : claimable;
 
   const claim = async (id: string, applianceId?: string) => {
     if (claiming) return;
+    if (sundayClosed) {
+      toast("No claim on Sunday", {
+        description:
+          "Daily income is paused on Sundays for everyone, including active packages. Come back Monday.",
+      });
+      return;
+    }
     setClaiming(id);
 
     // Persist the claim first so it shows in wallet history and profile totals.
@@ -235,6 +246,11 @@ function Page() {
       } else if (/package completed/i.test(message)) {
         toast("Package completed", {
           description: "This package has reached its daily income limit.",
+        });
+      } else if (/sunday/i.test(message)) {
+        toast("No claim on Sunday", {
+          description:
+            "Daily income is paused on Sundays for everyone. Come back Monday.",
         });
       } else if (/not active/i.test(message)) {
         toast.error("This package is not active yet");
@@ -270,12 +286,23 @@ function Page() {
   };
 
   const claimTeam = async () => {
+    if (sundayClosed) {
+      toast("No claim on Sunday", {
+        description: "Team commission is paused on Sundays. Come back Monday.",
+      });
+      return;
+    }
     const { data, error } = await supabase.rpc("claim_team_commission");
     if (error) {
       const message = error.message ?? "";
       if (/already claimed/i.test(message)) {
         toast("Already claimed today", {
           description: "Your next team commission unlocks tomorrow.",
+        });
+      } else if (/sunday/i.test(message)) {
+        toast("No claim on Sunday", {
+          description:
+            "Team commission is paused on Sundays. Come back Monday.",
         });
       } else if (/no team commission due/i.test(message)) {
         toast("No team commission due", {
@@ -407,8 +434,14 @@ function Page() {
         <div className="rounded-3xl bg-card p-5 shadow-card">
           <p className="text-xs text-muted-foreground">Ready to claim today</p>
           <p className="mt-1 text-3xl font-extrabold text-primary">
-            {etb(claimable)}
+            {etb(claimableToday)}
           </p>
+          {sundayClosed && (
+            <p className="mt-2 rounded-xl bg-muted px-3 py-2 text-xs text-muted-foreground">
+              Claims are paused on Sundays for everyone — including active
+              packages. Come back on Monday.
+            </p>
+          )}
           <div className="mt-4 grid grid-cols-3 gap-3 border-t pt-4">
             <div>
               <p className="text-xs text-muted-foreground">Active packages</p>
@@ -602,7 +635,11 @@ function Page() {
                       </p>
                     </div>
                     <button
-                      disabled={status !== "claimable" || claiming !== null}
+                      disabled={
+                        sundayClosed ||
+                        status !== "claimable" ||
+                        claiming !== null
+                      }
                       onClick={() =>
                         void claim(purchase.id, purchase.applianceId)
                       }
@@ -610,11 +647,13 @@ function Page() {
                     >
                       {claiming === purchase.id
                         ? "Claiming..."
-                        : status === "claimable"
-                          ? "Claim today"
-                          : status === "claimed"
-                            ? "Claimed today"
-                            : "Completed"}
+                        : sundayClosed && status === "claimable"
+                          ? "No claim on Sunday"
+                          : status === "claimable"
+                            ? "Claim today"
+                            : status === "claimed"
+                              ? "Claimed today"
+                              : "Completed"}
                     </button>
                   </div>
 
@@ -676,15 +715,19 @@ function Page() {
               </p>
             </div>
             <button
-              disabled={commissionClaimedToday || dailyCommission <= 0}
+              disabled={
+                sundayClosed || commissionClaimedToday || dailyCommission <= 0
+              }
               onClick={() => void claimTeam()}
               className="press shrink-0 rounded-xl bg-accent px-4 py-2.5 text-sm font-bold text-accent-foreground disabled:bg-muted disabled:text-muted-foreground"
             >
-              {commissionClaimedToday
-                ? "Claimed today"
-                : dailyCommission <= 0
-                  ? "Nothing due"
-                  : "Claim today"}
+              {sundayClosed
+                ? "No claim on Sunday"
+                : commissionClaimedToday
+                  ? "Claimed today"
+                  : dailyCommission <= 0
+                    ? "Nothing due"
+                    : "Claim today"}
             </button>
           </div>
           <p className="mt-3 flex items-center gap-1.5 rounded-xl bg-muted px-3 py-2 text-xs text-muted-foreground">

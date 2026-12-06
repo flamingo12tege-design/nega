@@ -1,7 +1,7 @@
 // Free task for brand-new accounts: 40 ETB per day for the first 3 days
 // (120 ETB total). Pure helpers so the Tasks page state stays easy to test.
 // The matching SQL lives in NEW_USER_FREE_TASK.sql.
-import { todayKey } from "./daily-income";
+import { isSundayEat, todayKey } from "./daily-income";
 
 export const NEW_USER_TASK_AMOUNT = 40;
 export const NEW_USER_TASK_DAYS = 3;
@@ -23,15 +23,6 @@ export type NewUserTaskState = {
   blockedSunday: boolean;
   claimable: boolean;
 };
-
-const eatWeekdayFormatter = new Intl.DateTimeFormat("en-US", {
-  timeZone: "Africa/Addis_Ababa",
-  weekday: "short",
-});
-
-/** Sunday in Ethiopian (EAT) time, so the block matches the SQL RPC. */
-export const isSundayEat = (now: Date = new Date()): boolean =>
-  eatWeekdayFormatter.format(now) === "Sun";
 
 const positiveRule = (value: number | undefined, fallback: number) =>
   Number.isFinite(value) && Number(value) > 0

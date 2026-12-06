@@ -13,7 +13,7 @@ import {
   type TaskStatus,
   type TeamMember,
 } from "./mock-data";
-import { claimStatus, todayKey, type DailyClaim } from "./daily-income";
+import { claimStatus, isSundayEat, todayKey, type DailyClaim } from "./daily-income";
 import {
   highestTier,
   isVipEligible,
@@ -35,7 +35,11 @@ export type ClaimResult =
   | {
       ok: false;
       reason:
-        "not-active" | "already-claimed" | "completed" | "nothing-to-claim";
+        | "not-active"
+        | "already-claimed"
+        | "completed"
+        | "nothing-to-claim"
+        | "sunday";
     };
 export type CommissionClaim = { id: string; date: string; amount: number };
 export type RecruitmentCredit = {
@@ -329,6 +333,8 @@ export const actions = {
       return { ok: false, reason: "not-active" };
     if (state.lockedIds.includes(appliance.id))
       return { ok: false, reason: "not-active" };
+    // Sunday closes daily income for everyone, active packages included.
+    if (isSundayEat()) return { ok: false, reason: "sunday" };
 
     const statusResult = claimStatus(
       state.claims,
@@ -396,6 +402,8 @@ export const actions = {
   },
   /** Claim all A / B / C commissions due today in one go. */
   claimTeamCommission: (): ClaimResult => {
+    // Sunday closes team commission for everyone, active packages included.
+    if (isSundayEat()) return { ok: false, reason: "sunday" };
     const amount = commissionDue(state);
     if (amount <= 0) return { ok: false, reason: "nothing-to-claim" };
     if (state.commissionClaims.some((c) => c.date === todayKey()))

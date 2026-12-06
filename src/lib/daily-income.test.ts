@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { claimStatus, claimedDays, claimsForPackage, todayKey, totalClaimed, type DailyClaim } from "./daily-income";
+import { claimStatus, claimedDays, claimsForPackage, isSundayEat, todayKey, totalClaimed, type DailyClaim } from "./daily-income";
 
 const claim = (overrides: Partial<DailyClaim> = {}): DailyClaim => ({
   id: "c1",
@@ -34,6 +34,13 @@ describe("daily income", () => {
   it("completes once the package duration is reached", () => {
     const claims = Array.from({ length: 90 }, (_, i) => claim({ id: `c${i}`, date: "2026-01-01" }));
     expect(claimStatus(claims, "p1", 90, "2026-11-20")).toBe("completed");
+  });
+
+  it("detects Sunday in East Africa Time", () => {
+    expect(isSundayEat(new Date("2026-11-22T09:00:00Z"))).toBe(true);
+    expect(isSundayEat(new Date("2026-11-21T09:00:00Z"))).toBe(false);
+    // Saturday 22:30 UTC is already Sunday 01:30 in EAT.
+    expect(isSundayEat(new Date("2026-11-21T22:30:00Z"))).toBe(true);
   });
 
   it("counts claimed days and totals per package", () => {

@@ -51,6 +51,11 @@ begin
     raise exception 'Authentication required';
   end if;
 
+  -- Sunday closes daily income for everyone, active packages included.
+  if extract(dow from v_today) = 0 then
+    raise exception 'No claim on Sunday';
+  end if;
+
   -- Lock the purchase so two taps cannot both pass the checks below.
   select * into v_purchase
   from public.purchases
