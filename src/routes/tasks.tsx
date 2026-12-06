@@ -146,9 +146,11 @@ function Page() {
       ? "Claimed today"
       : freeTaskPhoneMissing
         ? "Phone required"
-        : freeTask.claimable
-          ? "Claim today"
-          : "Completed";
+        : freeTask.blockedSunday
+          ? "No claim on Sunday"
+          : freeTask.claimable
+            ? "Claim today"
+            : "Completed";
   const FreeTaskButtonIcon = claimingTask
     ? Loader2
     : freeTaskPhoneMissing
@@ -333,6 +335,10 @@ function Page() {
         toast(`All ${taskDays} days claimed`, {
           description: `You've received the full ${etb(taskAmount * taskDays)}.`,
         });
+      } else if (/sunday/i.test(message)) {
+        toast("No claim on Sunday", {
+          description: "Free task claims are paused on Sundays. Come back Monday.",
+        });
       } else if (/phone number/i.test(message)) {
         toast.error("Phone number required", {
           description: "Add a valid phone number to claim the free task.",
@@ -483,6 +489,11 @@ function Page() {
               <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
                 <Check className="h-3.5 w-3.5" />
                 All {taskDays} days claimed.
+              </p>
+            ) : freeTask.blockedSunday ? (
+              <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
+                <Clock3 className="h-3.5 w-3.5" />
+                Claims are paused on Sundays. Come back on Monday.
               </p>
             ) : null}
 

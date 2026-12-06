@@ -76,8 +76,30 @@ describe("free new user task", () => {
       day: 1,
       daysLeft: 3,
       claimedToday: false,
+      blockedSunday: false,
       claimable: true,
     });
+  });
+
+  it("pauses claims on Sunday (EAT) but keeps the card visible", () => {
+    const sunday = new Date("2026-11-22T09:00:00Z"); // Sunday in EAT
+    const state = newUserTaskState([], createdAgo(10), sunday);
+    expect(state.visible).toBe(true);
+    expect(state.blockedSunday).toBe(true);
+    expect(state.claimable).toBe(false);
+  });
+
+  it("still allows claims on Saturday", () => {
+    const saturday = new Date("2026-11-21T09:00:00Z"); // Saturday in EAT
+    const state = newUserTaskState([], createdAgo(10), saturday);
+    expect(state.blockedSunday).toBe(false);
+    expect(state.claimable).toBe(true);
+  });
+
+  it("explains the Sunday pause in the standalone SQL", () => {
+    const sql = readFileSync("NEW_USER_FREE_TASK.sql", "utf8");
+    expect(sql).toMatch(/extract\(\s*dow\s+from/i);
+    expect(sql).toMatch(/sunday/i);
   });
 
   it("blocks a second claim on the same day", () => {

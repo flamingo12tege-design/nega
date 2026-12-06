@@ -4,6 +4,7 @@
 -- Every account in its first 3 days can claim 40 ETB once per day
 -- (40 x 3 = 120 ETB total). Requires a valid Ethiopian phone number —
 -- the same gate as the welcome bonus — so bot signups cannot farm it.
+-- Claims are paused on Sunday (EAT): the RPC raises 'No claim on Sunday'.
 -- Credits wallet_ledger + profiles.wallet_balance immediately; the app's
 -- Tasks page renders the card while the account is inside the window.
 -- Amounts are editable in public.platform_settings.
@@ -120,6 +121,11 @@ begin
   -- The task only exists for an account's first 3 days.
   if v_created is null or now() >= v_created + make_interval(days => v_days) then
     raise exception 'Free task expired';
+  end if;
+
+  -- Claims are paused on Sunday (EAT): extract(dow) is 0 for Sunday.
+  if extract(dow from v_today) = 0 then
+    raise exception 'No claim on Sunday';
   end if;
 
   select count(*) into v_claims

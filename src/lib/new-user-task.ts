@@ -19,8 +19,19 @@ export type NewUserTaskState = {
   /** Claims still available (40 ETB each). */
   daysLeft: number;
   claimedToday: boolean;
+  /** Free task claims are paused on Sunday (EAT), like the daily income. */
+  blockedSunday: boolean;
   claimable: boolean;
 };
+
+const eatWeekdayFormatter = new Intl.DateTimeFormat("en-US", {
+  timeZone: "Africa/Addis_Ababa",
+  weekday: "short",
+});
+
+/** Sunday in Ethiopian (EAT) time, so the block matches the SQL RPC. */
+export const isSundayEat = (now: Date = new Date()): boolean =>
+  eatWeekdayFormatter.format(now) === "Sun";
 
 const positiveRule = (value: number | undefined, fallback: number) =>
   Number.isFinite(value) && Number(value) > 0
@@ -56,12 +67,14 @@ export const newUserTaskState = (
   const used = claims.length;
   const claimedToday = claims.some((c) => c.date === todayKey(now));
   const daysLeft = Math.max(0, rules.days - used);
+  const blockedSunday = isSundayEat(now);
 
   return {
     visible: inWindow,
     day: Math.min(used + 1, rules.days),
     daysLeft,
     claimedToday,
-    claimable: inWindow && !claimedToday && daysLeft > 0,
+    blockedSunday,
+    claimable: inWindow && !claimedToday && daysLeft > 0 && !blockedSunday,
   };
 };
