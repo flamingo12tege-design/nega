@@ -1983,7 +1983,7 @@ function Page({
                         <p className="mt-0.5 text-[11px] text-primary-foreground/60">
                           All time · {moneyTotals.deposits.toLocaleString()}{" "}
                           {moneyTotals.deposits === 1 ? "deposit" : "deposits"}{" "}
-                          · {moneyTotals.depositors.toLocaleString()}{" "}
+                          by {moneyTotals.depositors.toLocaleString()}{" "}
                           {moneyTotals.depositors === 1 ? "member" : "members"}
                         </p>
                         {moneyTotals.depositedToday !== null && (
@@ -1993,7 +1993,7 @@ function Page({
                             {moneyTotals.depositsToday === 1
                               ? "deposit"
                               : "deposits"}{" "}
-                            ·{" "}
+                            by{" "}
                             {(
                               moneyTotals.depositorsToday ?? 0
                             ).toLocaleString()}{" "}
