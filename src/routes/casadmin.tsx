@@ -628,6 +628,7 @@ function Page({
   const [activationPackageId, setActivationPackageId] = useState("");
   const [chargeWallet, setChargeWallet] = useState(false);
   const [activating, setActivating] = useState(false);
+  const [banBusy, setBanBusy] = useState(false);
   const [pendingRecharges, setPendingRecharges] = useState<
     Array<{
       id: string;
@@ -1484,13 +1485,14 @@ function Page({
       phone: String(row["phone"] ?? ""),
       wallet_balance: Number(row["wallet_balance"] ?? 0),
       created_at: String(row["created_at"] ?? ""),
+      is_banned: row["is_banned"] === true,
     }));
     setMembers(
       typed.map((row) => ({
         id: row.id,
         name: row.member_id || row.id,
         phone: row.phone,
-        status: "Active" as const,
+        status: row.is_banned ? ("Banned" as const) : ("Active" as const),
         balance: row.wallet_balance,
         purchases: [],
         deposits: [],
@@ -1621,6 +1623,53 @@ function Page({
     await loadMembers();
     await loadMemberDetails(user.id);
     await loadLedgerHistory();
+  };
+
+  /** Admin-only: ban or restore a member. Persisted through set_member_ban. */
+  const toggleMemberBan = async (user: AdminUser) => {
+    if (banBusy) return;
+    const shouldBan = user.status !== "Banned";
+    setBanBusy(true);
+    const { data, error } = await supabase.rpc("set_member_ban", {
+      p_user_id: user.id,
+      p_banned: shouldBan,
+    });
+    setBanBusy(false);
+
+    if (error) {
+      const missing = /find the function|does not exist|schema cache/i.test(
+        error.message,
+      );
+      toast.error("Could not update member", {
+        description: missing
+          ? "Run MEMBER_BAN.sql in Supabase to install set_member_ban."
+          : error.message,
+      });
+      return;
+    }
+
+    const returned =
+      data && typeof data === "object" && "is_banned" in data
+        ? Boolean((data as { is_banned?: unknown }).is_banned)
+        : shouldBan;
+    const status: AdminUser["status"] = returned ? "Banned" : "Active";
+
+    setMembers((current) =>
+      current.map((member) =>
+        member.id === user.id ? { ...member, status } : member,
+      ),
+    );
+    actions.setUserStatus(user.id, status);
+    await logAdmin(returned ? "member.banned" : "member.restored", {
+      type: "member",
+      id: user.id,
+      metadata: { name: user.name },
+    });
+    toast.success(`${user.name} ${returned ? "banned" : "restored"}`, {
+      description: returned
+        ? "They can no longer claim income, buy packages or withdraw."
+        : "Full access restored.",
+    });
   };
 
   /** Admin activates an approved package for the selected member. */
@@ -2270,39 +2319,35 @@ function Page({
                   className={`${card} flex flex-wrap items-center justify-between gap-3`}
                 >
                   <div>
-                    <p className="font-bold">{selectedUser.name}</p>
+                    <p className="flex items-center gap-2 font-bold">
+                      {selectedUser.name}
+                      {selectedUser.status === "Banned" && (
+                        <span className="rounded-full bg-destructive/15 px-2 py-0.5 text-[10px] font-bold text-destructive">
+                          Banned
+                        </span>
+                      )}
+                    </p>
                     <p className="text-xs text-muted-foreground">
                       {selectedUser.id} · joined {fmtDate(selectedUser.joined)}{" "}
                       · {selectedUser.phone}
                     </p>
                   </div>
                   <button
-                    onClick={() => {
-                      const status =
-                        selectedUser.status === "Banned" ? "Active" : "Banned";
-                      actions.setUserStatus(selectedUser.id, status);
-                      void logAdmin(
-                        status === "Banned"
-                          ? "member.banned"
-                          : "member.restored",
-                        {
-                          type: "member",
-                          id: selectedUser.id,
-                          metadata: { name: selectedUser.name },
-                        },
-                      );
-                      toast.success(
-                        `${selectedUser.name} ${status === "Banned" ? "banned" : "restored"}`,
-                      );
-                    }}
-                    className={`press flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold ${selectedUser.status === "Banned" ? "bg-success text-success-foreground" : "bg-secondary text-destructive"}`}
+                    type="button"
+                    disabled={banBusy}
+                    onClick={() => void toggleMemberBan(selectedUser)}
+                    className={`press flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold disabled:opacity-60 ${selectedUser.status === "Banned" ? "bg-success text-success-foreground" : "bg-secondary text-destructive"}`}
                   >
                     {selectedUser.status === "Banned" ? (
                       <RotateCcw className="h-3.5 w-3.5" />
                     ) : (
                       <Ban className="h-3.5 w-3.5" />
                     )}
-                    {selectedUser.status === "Banned" ? "Restore" : "Ban"}
+                    {banBusy
+                      ? "Saving…"
+                      : selectedUser.status === "Banned"
+                        ? "Restore"
+                        : "Ban"}
                   </button>
                 </div>
 

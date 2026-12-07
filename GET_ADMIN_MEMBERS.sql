@@ -34,7 +34,10 @@ begin
         'phone', p.phone,
         'role', p.role,
         'wallet_balance', p.wallet_balance,
-        'created_at', p.created_at
+        'created_at', p.created_at,
+        'is_banned', coalesce(p.is_banned, false),
+        'banned_at', p.banned_at,
+        'banned_reason', p.banned_reason
       )
       order by p.created_at desc
     )
