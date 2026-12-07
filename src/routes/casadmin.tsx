@@ -39,6 +39,7 @@ import {
 } from "lucide-react";
 import { dailyCommission } from "@/lib/referral";
 import { etb, fmtDate, fmtDateTime, maskAccount } from "@/lib/format";
+import { todayKey } from "@/lib/daily-income";
 import { defaultNewsImage, rewardRules } from "@/lib/mock-data";
 import { actions, useReferral, useStore } from "@/lib/store";
 import type { AdminUser, TxType } from "@/lib/mock-data";
@@ -653,11 +654,22 @@ function Page({
     withdrawn: number;
     depositors: number;
     payouts: number;
+    /** Today's figures in EAT; null until the RPC returns them. */
+    depositedToday: number | null;
+    depositorsToday: number | null;
+    depositsToday: number | null;
+    withdrawnToday: number | null;
+    payoutsToday: number | null;
   }>({
     deposited: 0,
     withdrawn: 0,
     depositors: 0,
     payouts: 0,
+    depositedToday: null,
+    depositorsToday: null,
+    depositsToday: null,
+    withdrawnToday: null,
+    payoutsToday: null,
   });
   const [activePackages, setActivePackages] = useState(0);
   const [pendingWithdrawals, setPendingWithdrawals] = useState<
@@ -1614,11 +1626,22 @@ function Page({
 
     if (!totals.error && totals.data) {
       const row = totals.data as Record<string, unknown>;
+      // Older installs return only all-time totals; hide the today line then.
+      const hasToday = row["deposited_today"] !== undefined;
       setMoneyTotals({
         deposited: Math.abs(Number(row["deposited"] ?? 0)),
         withdrawn: Math.abs(Number(row["withdrawn"] ?? 0)),
         depositors: Number(row["depositors"] ?? 0),
         payouts: Number(row["payouts"] ?? 0),
+        depositedToday: hasToday
+          ? Math.abs(Number(row["deposited_today"] ?? 0))
+          : null,
+        depositorsToday: hasToday ? Number(row["depositors_today"] ?? 0) : null,
+        depositsToday: hasToday ? Number(row["deposits_today"] ?? 0) : null,
+        withdrawnToday: hasToday
+          ? Math.abs(Number(row["withdrawn_today"] ?? 0))
+          : null,
+        payoutsToday: hasToday ? Number(row["payouts_today"] ?? 0) : null,
       });
       return;
     }
@@ -1628,17 +1651,24 @@ function Page({
     const [{ data: deposits }, { data: withdrawals }] = await Promise.all([
       supabase
         .from("wallet_ledger")
-        .select("user_id,amount")
+        .select("user_id,amount,created_at")
         .in("type", ["deposit", "recharge"])
         .eq("status", "completed"),
       supabase
         .from("wallet_ledger")
-        .select("amount")
+        .select("amount,created_at")
         .eq("type", "withdrawal")
         .eq("status", "completed"),
     ]);
     const depositRows = deposits ?? [];
     const withdrawalRows = withdrawals ?? [];
+    const today = todayKey();
+    const isToday = (value: string | null) =>
+      Boolean(value) && todayKey(new Date(String(value))) === today;
+    const depositsToday = depositRows.filter((row) => isToday(row.created_at));
+    const withdrawalsToday = withdrawalRows.filter((row) =>
+      isToday(row.created_at),
+    );
     setMoneyTotals({
       deposited: depositRows.reduce(
         (sum, row) => sum + Math.abs(Number(row.amount) || 0),
@@ -1650,6 +1680,17 @@ function Page({
       ),
       depositors: new Set(depositRows.map((row) => row.user_id)).size,
       payouts: withdrawalRows.length,
+      depositedToday: depositsToday.reduce(
+        (sum, row) => sum + Math.abs(Number(row.amount) || 0),
+        0,
+      ),
+      depositorsToday: new Set(depositsToday.map((row) => row.user_id)).size,
+      depositsToday: depositsToday.length,
+      withdrawnToday: withdrawalsToday.reduce(
+        (sum, row) => sum + Math.abs(Number(row.amount) || 0),
+        0,
+      ),
+      payoutsToday: withdrawalsToday.length,
     });
   };
 
@@ -1805,9 +1846,21 @@ function Page({
                           {etb(moneyTotals.deposited)}
                         </p>
                         <p className="mt-0.5 text-[11px] text-primary-foreground/60">
-                          {moneyTotals.depositors.toLocaleString()} members
-                          deposited
+                          All time · {moneyTotals.depositors.toLocaleString()}{" "}
+                          {moneyTotals.depositors === 1 ? "member" : "members"}
                         </p>
+                        {moneyTotals.depositedToday !== null && (
+                          <p className="mt-1.5 rounded-full bg-accent/20 px-2 py-0.5 text-center text-[11px] font-bold text-accent">
+                            Today ·{" "}
+                            {(
+                              moneyTotals.depositorsToday ?? 0
+                            ).toLocaleString()}{" "}
+                            {moneyTotals.depositorsToday === 1
+                              ? "member"
+                              : "members"}{" "}
+                            · {etb(moneyTotals.depositedToday)}
+                          </p>
+                        )}
                       </div>
 
                       <div className="rounded-2xl bg-white/10 p-3">
@@ -1818,9 +1871,19 @@ function Page({
                           {etb(moneyTotals.withdrawn)}
                         </p>
                         <p className="mt-0.5 text-[11px] text-primary-foreground/60">
-                          {moneyTotals.payouts.toLocaleString()} approved
-                          payouts
+                          All time · {moneyTotals.payouts.toLocaleString()}{" "}
+                          {moneyTotals.payouts === 1 ? "payout" : "payouts"}
                         </p>
+                        {moneyTotals.withdrawnToday !== null && (
+                          <p className="mt-1.5 rounded-full bg-accent/20 px-2 py-0.5 text-center text-[11px] font-bold text-accent">
+                            Today ·{" "}
+                            {(moneyTotals.payoutsToday ?? 0).toLocaleString()}{" "}
+                            {moneyTotals.payoutsToday === 1
+                              ? "payout"
+                              : "payouts"}{" "}
+                            · {etb(moneyTotals.withdrawnToday)}
+                          </p>
+                        )}
                       </div>
 
                       <div className="col-span-2 rounded-2xl bg-white/10 p-3 ring-1 ring-accent/40 sm:col-span-1">

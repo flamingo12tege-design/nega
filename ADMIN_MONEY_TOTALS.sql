@@ -1,9 +1,15 @@
 -- Admin money totals RPC
 -- Run this in the Supabase SQL Editor. Safe to re-run.
 --
--- Powers the Overview money card: total deposited, total withdrawn and the
--- balance still sitting in member wallets. Summing on the server avoids the
--- 1000-row PostgREST cap that silently truncates client-side totals.
+-- Powers the Overview money card: all-time deposited/withdrawn, what is still
+-- sitting in member wallets, and how much was APPROVED today (EAT).
+--
+-- "Today" uses the audit trail's approval time, not the member's request time,
+-- so a deposit submitted yesterday but approved today still counts today. When
+-- the audit table is missing it falls back to the ledger's created_at.
+--
+-- Summing on the server avoids the 1000-row PostgREST cap that silently
+-- truncates client-side totals.
 
 reset role;
 
@@ -17,10 +23,16 @@ set search_path = public
 as $money$
 declare
   v_role text;
+  v_today date := (now() at time zone 'Africa/Addis_Ababa')::date;
   v_deposited numeric;
   v_depositors integer;
+  v_deposited_today numeric := 0;
+  v_depositors_today integer := 0;
+  v_deposits_today integer := 0;
   v_withdrawn numeric;
   v_payouts integer;
+  v_withdrawn_today numeric := 0;
+  v_payouts_today integer := 0;
   v_balance numeric;
   v_members integer;
 begin
@@ -32,6 +44,7 @@ begin
     raise exception 'Admin access required';
   end if;
 
+  -- All-time totals.
   select coalesce(sum(abs(amount)), 0), count(distinct user_id)
     into v_deposited, v_depositors
   from public.wallet_ledger
@@ -44,6 +57,51 @@ begin
   where lower(coalesce(type, '')) = 'withdrawal'
     and lower(coalesce(status, '')) = 'completed';
 
+  -- Approved today, from the audit trail when it exists.
+  if to_regclass('public.admin_audit_logs') is not null then
+    select
+      coalesce(sum(abs(l.amount)), 0),
+      count(distinct l.user_id),
+      count(*)
+      into v_deposited_today, v_depositors_today, v_deposits_today
+    from public.admin_audit_logs a
+    join public.wallet_ledger l on l.id::text = a.target_id
+    where a.action in ('deposit.approved', 'deposit.auto_approved')
+      and (a.created_at at time zone 'Africa/Addis_Ababa')::date = v_today
+      and lower(coalesce(l.type, '')) in ('deposit', 'recharge')
+      and lower(coalesce(l.status, '')) = 'completed';
+
+    select
+      coalesce(sum(abs(l.amount)), 0),
+      count(*)
+      into v_withdrawn_today, v_payouts_today
+    from public.admin_audit_logs a
+    join public.wallet_ledger l on l.id::text = a.target_id
+    where a.action = 'withdrawal.approved'
+      and (a.created_at at time zone 'Africa/Addis_Ababa')::date = v_today
+      and lower(coalesce(l.type, '')) = 'withdrawal'
+      and lower(coalesce(l.status, '')) = 'completed';
+  else
+    select
+      coalesce(sum(abs(amount)), 0),
+      count(distinct user_id),
+      count(*)
+      into v_deposited_today, v_depositors_today, v_deposits_today
+    from public.wallet_ledger
+    where lower(coalesce(type, '')) in ('deposit', 'recharge')
+      and lower(coalesce(status, '')) = 'completed'
+      and (created_at at time zone 'Africa/Addis_Ababa')::date = v_today;
+
+    select
+      coalesce(sum(abs(amount)), 0),
+      count(*)
+      into v_withdrawn_today, v_payouts_today
+    from public.wallet_ledger
+    where lower(coalesce(type, '')) = 'withdrawal'
+      and lower(coalesce(status, '')) = 'completed'
+      and (created_at at time zone 'Africa/Addis_Ababa')::date = v_today;
+  end if;
+
   select coalesce(sum(wallet_balance), 0), count(*)
     into v_balance, v_members
   from public.profiles
@@ -52,8 +110,13 @@ begin
   return jsonb_build_object(
     'deposited', v_deposited,
     'depositors', v_depositors,
+    'deposited_today', v_deposited_today,
+    'depositors_today', v_depositors_today,
+    'deposits_today', v_deposits_today,
     'withdrawn', v_withdrawn,
     'payouts', v_payouts,
+    'withdrawn_today', v_withdrawn_today,
+    'payouts_today', v_payouts_today,
     'balance', v_balance,
     'members', v_members
   );
