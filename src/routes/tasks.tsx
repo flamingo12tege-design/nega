@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   ArrowRight,
@@ -29,7 +29,7 @@ import {
   NEW_USER_TASK_DAYS,
   newUserTaskState,
 } from "@/lib/new-user-task";
-import { actions, useReferral, useStore } from "@/lib/store";
+import { actions, useStore } from "@/lib/store";
 import { supabase } from "@/lib/supabase";
 import { PageHeader, Section } from "@/components/cas/AppShell";
 import { IncomeSuccessModal } from "@/components/cas/IncomeSuccessModal";
@@ -104,9 +104,49 @@ function Page() {
   const [claiming, setClaiming] = useState<string | null>(null);
   const tasks = useStore((s) => s.tasks);
   const allPackages = useStore((s) => s.packages);
-  const { dailyCommission, commissionClaimedToday, settings, vip } =
-    useReferral();
   const claimedToday = claims.filter((c) => c.date === todayKey()).length;
+
+  // Team commission is computed by the database from the team's real claims.
+  const [teamDue, setTeamDue] = useState(0);
+  const [teamClaimedToday, setTeamClaimedToday] = useState(false);
+  useEffect(() => {
+    if (!userId) return;
+    let cancelled = false;
+    void Promise.all([
+      supabase.rpc("team_commission_due"),
+      supabase
+        .from("wallet_ledger")
+        .select("id")
+        .eq("user_id", userId)
+        .eq("type", "team_commission")
+        .eq("claim_date", todayKey())
+        .limit(1),
+    ]).then(([due, claimed]) => {
+      if (cancelled) return;
+      if (!due.error) setTeamDue(Number(due.data) || 0);
+      if (!claimed.error) {
+        setTeamClaimedToday((claimed.data ?? []).length > 0);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
+
+  const commissionSettings = usePlatformSettings([
+    "team_commission_level1_percent",
+    "team_commission_level2_percent",
+    "team_commission_level3_percent",
+  ]);
+  const commissionRate = (key: string, fallback: number) => {
+    const value = Number(commissionSettings.data?.[key]);
+    return Number.isFinite(value) && value >= 0 ? value : fallback;
+  };
+  const commissionRates = [
+    commissionRate("team_commission_level1_percent", 8),
+    commissionRate("team_commission_level2_percent", 3),
+    commissionRate("team_commission_level3_percent", 1),
+  ];
 
   // Free new user task: amount and window come from platform_settings.
   const profileQuery = useProfile(userId);
@@ -209,7 +249,7 @@ function Page() {
       ) === "claimable"
         ? sum + Math.round(appliance.dailyPayout)
         : sum,
-    commissionClaimedToday ? 0 : Math.round(dailyCommission),
+    Math.round(teamDue),
   );
   const claimed = totalClaimed(claims);
   // Sunday closes task/income claims for everyone, including active packages.
@@ -325,6 +365,8 @@ function Page() {
     }
 
     const amount = Number(data) || 0;
+    setTeamDue(0);
+    setTeamClaimedToday(true);
     setSuccess({
       title: "Income!",
       amount: Math.round(amount),
@@ -364,7 +406,8 @@ function Page() {
         });
       } else if (/sunday/i.test(message)) {
         toast("No claim on Sunday", {
-          description: "Free task claims are paused on Sundays. Come back Monday.",
+          description:
+            "Free task claims are paused on Sundays. Come back Monday.",
         });
       } else if (/phone number/i.test(message)) {
         toast.error("Phone number required", {
@@ -708,33 +751,32 @@ function Page() {
             <div className="min-w-0 flex-1">
               <p className="font-bold">Team commission</p>
               <p className="text-xs text-muted-foreground">
-                {settings.dailyCommissionPercentByLevel
-                  .map((p) => `${p}%`)
-                  .join(" · ")}{" "}
-                from A / B / C levels · VIP {vip}
+                {commissionRates.map((p) => `${p}%`).join(" · ")} from A / B / C
+                levels · on real claims
+              </p>
+              <p className="mt-1 text-sm font-bold tabular-nums text-primary">
+                {etb(teamDue)} ready to claim
               </p>
             </div>
             <button
-              disabled={
-                sundayClosed || commissionClaimedToday || dailyCommission <= 0
-              }
+              disabled={sundayClosed || teamClaimedToday || teamDue <= 0}
               onClick={() => void claimTeam()}
               className="press shrink-0 rounded-xl bg-accent px-4 py-2.5 text-sm font-bold text-accent-foreground disabled:bg-muted disabled:text-muted-foreground"
             >
               {sundayClosed
                 ? "No claim on Sunday"
-                : commissionClaimedToday
+                : teamClaimedToday
                   ? "Claimed today"
-                  : dailyCommission <= 0
+                  : teamDue <= 0
                     ? "Nothing due"
                     : "Claim today"}
             </button>
           </div>
           <p className="mt-3 flex items-center gap-1.5 rounded-xl bg-muted px-3 py-2 text-xs text-muted-foreground">
             <Clock3 className="h-3.5 w-3.5" />
-            Earned from your team's daily income for up to{" "}
-            {rewardRules.packageDurationDays} days. VIP 1+ members only earn
-            from invites at your VIP level or below.
+            Earned from the daily income your team actually claims, for up to{" "}
+            {rewardRules.packageDurationDays} claim days per package. Days you
+            skip stay owed and are paid with your next claim.
           </p>
         </div>
       </Section>

@@ -13,10 +13,14 @@ import {
   type TaskStatus,
   type TeamMember,
 } from "./mock-data";
-import { claimStatus, isSundayEat, todayKey, type DailyClaim } from "./daily-income";
+import {
+  claimStatus,
+  isSundayEat,
+  todayKey,
+  type DailyClaim,
+} from "./daily-income";
 import {
   highestTier,
-  isVipEligible,
   recruitmentBonus,
   recruitmentBonusTotal,
   teamCommissionTotal,
@@ -133,12 +137,11 @@ export const commissionDue = (s: State) =>
   teamCommissionTotal(
     s.team,
     s.referral.dailyCommissionPercentByLevel,
-    myVip(s),
     rewardRules.packageDurationDays,
   );
 
 export const recruitmentDue = (s: State) =>
-  recruitmentBonusTotal(s.team, s.referral.recruitmentBonusPercent, myVip(s));
+  recruitmentBonusTotal(s.team, s.referral.recruitmentBonusPercent);
 
 /** One hook for pages that need the live referral settings, team and computed rewards. */
 export const useReferral = () => {
@@ -163,12 +166,10 @@ export const useReferral = () => {
     recruitmentBonus: recruitmentBonusTotal(
       team,
       settings.recruitmentBonusPercent,
-      vip,
     ),
     dailyCommission: teamCommissionTotal(
       team,
       settings.dailyCommissionPercentByLevel,
-      vip,
       rewardRules.packageDurationDays,
     ),
   };
@@ -380,7 +381,6 @@ export const actions = {
       const canPay =
         status === "Active" &&
         member.level === 1 &&
-        isVipEligible(myVip(s), member.vip) &&
         !s.recruitmentCredits.some((c) => c.member === name);
       if (!canPay) return { ...s, team };
       const amount = recruitmentBonus(

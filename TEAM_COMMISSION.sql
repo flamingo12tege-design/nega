@@ -3,10 +3,20 @@
 --
 -- Adds:
 --   1) Commission rate settings (editable in public.platform_settings).
---   2) team_commission_due()  -> what the caller can claim today.
---   3) claim_team_commission()-> credits wallet + wallet history once/day.
---   4) handle_recruitment_bonus() trigger -> pays inviter 10% once when a
+--   2) team_commission_earned() -> commission from the team's REAL claims.
+--   3) team_commission_due()    -> unpaid commission (earned minus paid).
+--   4) team_commission_today()  -> commission from today's team claims.
+--   5) claim_team_commission()  -> credits wallet, once/day, never loses a day.
+--   6) handle_recruitment_bonus() trigger -> pays inviter 10% once when a
 --      direct recruit's package is approved.
+--
+-- Commission is a percentage of the daily income the downline ACTUALLY
+-- claimed, so an inviter is never paid for a day a recruit skipped. Every
+-- package pays out `recycle_duration_days` claim days, so each package keeps
+-- contributing for its own claims — a later, bigger package starts a fresh
+-- stream immediately. There is no VIP gate: any inviter earns 8% / 3% / 1%.
+-- Missed days are not lost: due = earned minus already paid, so anything
+-- claimed after today's payout stays owed until the next claim.
 
 reset role;
 
@@ -53,32 +63,24 @@ create unique index if not exists wallet_ledger_recruitment_unique
   on public.wallet_ledger (reference_id)
   where type = 'recruitment_bonus';
 
--- Recomputable daily commission due for the caller.
-create or replace function public.team_commission_due()
-returns numeric
+-- Fast lookups for commission earned per claimed day.
+create index if not exists wallet_ledger_daily_income_idx
+  on public.wallet_ledger (user_id, claim_date)
+  where type = 'daily_income';
+
+-- The caller's A / B / C downline, each member at their closest level.
+create or replace function public.team_members_with_level()
+returns table (downline_id uuid, downline_level integer)
 language sql
 security definer
 stable
 set search_path = public
 as $tc$
   with recursive
-  params as (
-    select
-      coalesce((select value::numeric from public.platform_settings where key = 'team_commission_level1_percent'), 8) as l1,
-      coalesce((select value::numeric from public.platform_settings where key = 'team_commission_level2_percent'), 3) as l2,
-      coalesce((select value::numeric from public.platform_settings where key = 'team_commission_level3_percent'), 1) as l3,
-      coalesce((select value::integer from public.platform_settings where key = 'team_commission_duration_days'), 45) as duration
-  ),
   me as (
     select
       p.id,
-      upper(regexp_replace(coalesce(p.member_id, ''), '[^a-zA-Z0-9]', '', 'g')) as my_code,
-      coalesce((
-        select max(pk.tier)
-        from public.purchases pu
-        join public.packages pk on pk.id = pu.package_id
-        where pu.user_id = p.id and lower(coalesce(pu.status, '')) in ('approved', 'completed')
-      ), 0) as vip
+      upper(regexp_replace(coalesce(p.member_id, ''), '[^a-zA-Z0-9]', '', 'g')) as my_code
     from public.profiles p
     where p.id = auth.uid()
   ),
@@ -98,55 +100,90 @@ as $tc$
       on upper(btrim(coalesce(p.referral_code, ''))) =
          upper(regexp_replace(coalesce(d.member_id, ''), '[^a-zA-Z0-9]', '', 'g'))
     where d.level < 3 and p.id <> d.id
-  ),
-  ranked as (
-    select distinct on (id) id, level
-    from downline
-    order by id, level
-  ),
-  members as (
-    select
-      r.id,
-      r.level,
-      coalesce((
-        select max(pk.tier)
-        from public.purchases pu
-        join public.packages pk on pk.id = pu.package_id
-        where pu.user_id = r.id and lower(coalesce(pu.status, '')) in ('approved', 'completed')
-      ), 0) as vip,
-      coalesce((
-        select min(pu.created_at)
-        from public.purchases pu
-        where pu.user_id = r.id and lower(coalesce(pu.status, '')) in ('approved', 'completed')
-      ), null) as first_active,
-      coalesce((
-        select pk.daily_payout
-        from public.purchases pu
-        join public.packages pk on pk.id = pu.package_id
-        where pu.user_id = r.id and lower(coalesce(pu.status, '')) in ('approved', 'completed')
-        order by pk.tier desc, pu.created_at asc
-        limit 1
-      ), 0) as daily_payout
-    from ranked r
   )
-  select coalesce(round(sum(
-    case m.level
-      when 1 then m.daily_payout * p.l1 / 100
-      when 2 then m.daily_payout * p.l2 / 100
-      when 3 then m.daily_payout * p.l3 / 100
-      else 0
-    end
-  )), 0)
-  from members m
-  cross join me
-  cross join params p
-  where m.first_active is not null
-    and (now() at time zone 'Africa/Addis_Ababa')::date
-      < (m.first_active at time zone 'Africa/Addis_Ababa')::date + p.duration
-    and (m.vip < 1 or me.vip >= m.vip);
+  select distinct on (id) id, level
+  from downline
+  order by id, level;
 $tc$;
 
--- Claim today's team commission once per day.
+-- Commission the caller has EARNED from their team's real daily-income
+-- claims. Each claim day pays once, so nothing is paid for a day a recruit
+-- skipped. Pass a date to get one day only; omit it for all time.
+create or replace function public.team_commission_earned(p_day date default null)
+returns numeric
+language sql
+security definer
+stable
+set search_path = public
+as $tc$
+  with params as (
+    select
+      coalesce((select value::numeric from public.platform_settings where key = 'team_commission_level1_percent'), 8) as l1,
+      coalesce((select value::numeric from public.platform_settings where key = 'team_commission_level2_percent'), 3) as l2,
+      coalesce((select value::numeric from public.platform_settings where key = 'team_commission_level3_percent'), 1) as l3
+  )
+  select coalesce(round(sum(
+    w.amount * case m.downline_level
+      when 1 then p.l1
+      when 2 then p.l2
+      else p.l3
+    end / 100
+  ), 2), 0)
+  from public.team_members_with_level() m
+  join public.wallet_ledger w
+    on w.user_id = m.downline_id
+   and w.type = 'daily_income'
+   and lower(coalesce(w.status, '')) = 'completed'
+  cross join params p
+  where p_day is null
+     or coalesce(
+          w.claim_date,
+          (w.created_at at time zone 'Africa/Addis_Ababa')::date
+        ) = p_day;
+$tc$;
+
+-- Commission already credited to the caller.
+create or replace function public.team_commission_paid()
+returns numeric
+language sql
+security definer
+stable
+set search_path = public
+as $tc$
+  select coalesce(sum(amount), 0)
+  from public.wallet_ledger
+  where user_id = auth.uid()
+    and type = 'team_commission'
+    and lower(coalesce(status, '')) = 'completed';
+$tc$;
+
+-- Everything still owed: earned minus already paid. Missed days are kept
+-- here, so skipping a claim never loses commission.
+create or replace function public.team_commission_due()
+returns numeric
+language sql
+security definer
+stable
+set search_path = public
+as $tc$
+  select greatest(
+    round(public.team_commission_earned() - public.team_commission_paid(), 2),
+    0
+  );
+$tc$;
+
+-- Commission earned from today's claims, for the Team page.
+create or replace function public.team_commission_today()
+returns numeric
+language sql
+security definer
+stable
+set search_path = public
+as $tc$
+  select public.team_commission_earned((now() at time zone 'Africa/Addis_Ababa')::date);
+$tc$;
+
+-- Claim once per day: pays the full unpaid balance, including earlier days.
 create or replace function public.claim_team_commission()
 returns numeric
 language plpgsql
@@ -174,7 +211,7 @@ begin
     raise exception 'Already claimed today';
   end if;
 
-  v_amount := round(public.team_commission_due());
+  select public.team_commission_due() into v_amount;
   if v_amount is null or v_amount <= 0 then
     raise exception 'No team commission due';
   end if;
@@ -204,6 +241,7 @@ declare
   v_inviter_id uuid;
   v_rate numeric;
   v_bonus numeric;
+  v_base numeric;
 begin
   if lower(coalesce(new.status, '')) not in ('approved', 'completed') then
     return new;
@@ -225,7 +263,12 @@ begin
   end if;
 
   v_rate := coalesce((select value::numeric from public.platform_settings where key = 'invite_reward_percent'), 10);
-  v_bonus := round(coalesce(new.amount, 0) * v_rate / 100);
+  -- Older rows may not carry an amount, so fall back to the package price.
+  v_base := coalesce(
+    nullif(new.amount, 0),
+    (select pk.price from public.packages pk where pk.id = new.package_id)
+  );
+  v_bonus := round(coalesce(v_base, 0) * v_rate / 100);
   if v_bonus <= 0 then
     return new;
   end if;
@@ -252,9 +295,18 @@ create trigger on_purchase_approved
   after insert or update of status on public.purchases
   for each row execute function public.handle_recruitment_bonus();
 
+revoke all on function public.team_members_with_level() from public;
+revoke all on function public.team_commission_earned(date) from public;
+revoke all on function public.team_commission_paid() from public;
 revoke all on function public.team_commission_due() from public;
+revoke all on function public.team_commission_today() from public;
 revoke all on function public.claim_team_commission() from public;
+
+grant execute on function public.team_members_with_level() to authenticated;
+grant execute on function public.team_commission_earned(date) to authenticated;
+grant execute on function public.team_commission_paid() to authenticated;
 grant execute on function public.team_commission_due() to authenticated;
+grant execute on function public.team_commission_today() to authenticated;
 grant execute on function public.claim_team_commission() to authenticated;
 
 notify pgrst, 'reload schema';

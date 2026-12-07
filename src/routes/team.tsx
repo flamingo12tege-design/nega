@@ -5,13 +5,10 @@ import { Copy, Send, MessageCircle, Users } from "lucide-react";
 import avatarIcon from "@/assets/avatar.webp";
 import heroFriends from "@/assets/hero_friends.webp";
 import { rewardRules, type TeamMember } from "@/lib/mock-data";
-import {
-  dailyCommission,
-  isVipEligible,
-  type ReferralLevel,
-} from "@/lib/referral";
+import { dailyCommission, type ReferralLevel } from "@/lib/referral";
 import { etb, fmtDate } from "@/lib/format";
 import { useReferral } from "@/lib/store";
+import { usePlatformSettings } from "@/lib/queries";
 import { supabase } from "@/lib/supabase";
 import { PageHeader, Section } from "@/components/cas/AppShell";
 
@@ -91,8 +88,9 @@ function Page() {
         if (memberId)
           setMyCode(memberId.replace(/[^a-zA-Z0-9]/g, "").toUpperCase());
 
-        const [dueResult, recruitmentResult] = await Promise.all([
+        const [dueResult, todayResult, recruitmentResult] = await Promise.all([
           supabase.rpc("team_commission_due"),
+          supabase.rpc("team_commission_today"),
           supabase
             .from("wallet_ledger")
             .select("amount")
@@ -101,6 +99,7 @@ function Page() {
             .eq("status", "completed"),
         ]);
         if (!dueResult.error) setTeamCommission(Number(dueResult.data) || 0);
+        if (!todayResult.error) setTeamToday(Number(todayResult.data) || 0);
         if (!recruitmentResult.error) {
           setRecruitmentBonus(
             (recruitmentResult.data ?? []).reduce(
@@ -154,27 +153,39 @@ function Page() {
     `Join me on CAS — quality home appliances and rewards: ${link}`,
   );
   const { settings } = useReferral();
+  const commissionSettings = usePlatformSettings([
+    "team_commission_level1_percent",
+    "team_commission_level2_percent",
+    "team_commission_level3_percent",
+  ]);
+  const commissionRate = (key: string, fallback: number) => {
+    const value = Number(commissionSettings.data?.[key]);
+    return Number.isFinite(value) && value >= 0 ? value : fallback;
+  };
+  const commissionRates: [number, number, number] = [
+    commissionRate(
+      "team_commission_level1_percent",
+      settings.dailyCommissionPercentByLevel[0],
+    ),
+    commissionRate(
+      "team_commission_level2_percent",
+      settings.dailyCommissionPercentByLevel[1],
+    ),
+    commissionRate(
+      "team_commission_level3_percent",
+      settings.dailyCommissionPercentByLevel[2],
+    ),
+  ];
   const [teamCommission, setTeamCommission] = useState(0);
+  const [teamToday, setTeamToday] = useState(0);
   const [recruitmentBonus, setRecruitmentBonus] = useState(0);
 
-  const memberCommission = (m: TeamMember) => {
-    if (
-      m.status !== "Active" ||
-      m.daysActive >= rewardRules.packageDurationDays ||
-      !isVipEligible(vip, m.vip)
-    )
-      return 0;
-    return dailyCommission(
-      m.dailyIncome,
-      settings.dailyCommissionPercentByLevel[m.level - 1] ?? 0,
-    );
-  };
+  const memberPercent = (m: TeamMember) => commissionRates[m.level - 1] ?? 0;
   const memberNote = (m: TeamMember) => {
     if (m.status !== "Active") return "Not earning yet";
     if (m.daysActive >= rewardRules.packageDurationDays)
-      return "Payout window ended";
-    if (!isVipEligible(vip, m.vip)) return `VIP ${m.vip} > your VIP ${vip}`;
-    return `${etb(memberCommission(m))}/day`;
+      return "This package has no claim days left";
+    return `${memberPercent(m)}% of what they claim`;
   };
 
   const exampleRows = (
@@ -184,11 +195,8 @@ function Page() {
       ["C-Level", 90],
     ] as const
   ).map(([label, count], i) => ({
-    label: `${count} × ${etb(3000)} × ${settings.dailyCommissionPercentByLevel[i]}%`,
-    amount: dailyCommission(
-      3000 * count,
-      settings.dailyCommissionPercentByLevel[i] ?? 0,
-    ),
+    label: `${count} × ${etb(3000)} × ${commissionRates[i]}%`,
+    amount: dailyCommission(3000 * count, commissionRates[i] ?? 0),
   }));
   const exampleTotal = exampleRows.reduce((sum, row) => sum + row.amount, 0);
 
@@ -196,14 +204,10 @@ function Page() {
     level,
     label: levelName[level],
     short: shortLevel[level],
-    percent: settings.dailyCommissionPercentByLevel[level - 1] ?? 0,
+    percent: commissionRates[level - 1] ?? 0,
     members: team.filter((m) => m.level === level),
   }));
   const activeGroup = groups.find((g) => g.level === levelTab) ?? groups[0]!;
-  const activeSubtotal = activeGroup.members.reduce(
-    (sum, m) => sum + memberCommission(m),
-    0,
-  );
 
   const stats = [
     { l: "Invited", v: team.length },
@@ -258,7 +262,10 @@ function Page() {
                   {team.length} invites
                 </span>
                 <span className="rounded-full bg-background/15 px-3 py-1 text-xs font-bold tabular-nums">
-                  {etb(teamCommission)}/day
+                  {etb(teamCommission)} to claim
+                </span>
+                <span className="rounded-full bg-background/15 px-3 py-1 text-xs font-bold tabular-nums">
+                  {etb(teamToday)} earned today
                 </span>
               </div>
             </div>
@@ -374,7 +381,7 @@ function Page() {
 
             <div className="bg-muted/30 p-4">
               <p className="text-xs font-semibold text-muted-foreground">
-                Example · {etb(3000)} earned per person daily
+                Example · {etb(3000)} claimed per person daily
               </p>
               <div className="mt-3 space-y-1.5">
                 {exampleRows.map((row) => (
@@ -401,13 +408,13 @@ function Page() {
           </div>
           <div className="flex flex-wrap gap-2 border-t border-muted bg-muted/30 px-4 py-3 text-[11px] text-muted-foreground">
             <span className="rounded-full bg-card px-2 py-1">
-              {rewardRules.packageDurationDays}-day cap per member
+              {rewardRules.packageDurationDays} claim days per package
             </span>
             <span className="rounded-full bg-card px-2 py-1">
-              VIP 1+ must match or exceed invitee VIP
+              Paid on real claims only
             </span>
             <span className="rounded-full bg-card px-2 py-1">
-              Direct invites paid once
+              Missed days stay owed
             </span>
           </div>
         </div>
@@ -447,9 +454,10 @@ function Page() {
                 {activeGroup.percent}% of daily income
               </p>
               <p className="mt-4 text-2xl font-extrabold tabular-nums text-primary">
-                {etb(activeSubtotal)}
+                {activeGroup.percent}%
                 <span className="text-sm font-semibold text-muted-foreground">
-                  /day
+                  {" "}
+                  of what they claim
                 </span>
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
@@ -458,8 +466,8 @@ function Page() {
               </p>
               <div className="mt-4 flex items-center gap-1.5 rounded-xl bg-muted px-3 py-2 text-[11px] text-muted-foreground">
                 <Users className="h-3.5 w-3.5 shrink-0" />
-                Commission stops after the {rewardRules.packageDurationDays}-day
-                window.
+                Each package pays commission for up to{" "}
+                {rewardRules.packageDurationDays} claim days.
               </div>
             </div>
 
@@ -504,11 +512,6 @@ function Page() {
                       >
                         {m.status}
                       </span>
-                      {memberCommission(m) > 0 && (
-                        <p className="mt-1 text-xs font-bold tabular-nums text-primary">
-                          +{etb(memberCommission(m))}/day
-                        </p>
-                      )}
                     </div>
                   </div>
                 ))

@@ -41,7 +41,7 @@ import { dailyCommission } from "@/lib/referral";
 import { etb, fmtDate, fmtDateTime, maskAccount } from "@/lib/format";
 import { todayKey } from "@/lib/daily-income";
 import { defaultNewsImage, rewardRules } from "@/lib/mock-data";
-import { actions, useReferral, useStore } from "@/lib/store";
+import { actions, useStore } from "@/lib/store";
 import type { AdminUser, TxType } from "@/lib/mock-data";
 import { Logo } from "@/components/cas/Logo";
 import { StatusPill } from "@/components/cas/StatusPill";
@@ -608,7 +608,6 @@ function Page({
   const [members, setMembers] = useState<AdminUser[]>([]);
   const [txTab, setTxTab] = useState<TxTab>("deposits");
   const [txStatus, setTxStatus] = useState<TxStatus>("pending");
-  const { recruitmentBonus, dailyCommission: teamCommission } = useReferral();
   const [bonus, setBonus] = useState({
     recruit: referral.recruitmentBonusPercent,
     level1: referral.dailyCommissionPercentByLevel[0],
@@ -2164,22 +2163,23 @@ function Page({
                       </span>
                     </div>
                     <div className="flex items-center justify-between gap-2 py-2">
-                      <span>Recruitment earned</span>
+                      <span>Commission basis</span>
                       <span className="font-bold text-primary">
-                        {etb(recruitmentBonus)}
+                        Real daily claims
                       </span>
                     </div>
                     <div className="flex items-center justify-between gap-2 py-2">
-                      <span>Team commission / day</span>
+                      <span>Missed claim days</span>
                       <span className="font-bold text-primary">
-                        {etb(teamCommission)}
+                        Paid with next claim
                       </span>
                     </div>
                   </div>
                   <p className="mt-3 text-xs text-muted-foreground">
-                    Daily commissions stop after the member's{" "}
-                    {rewardRules.packageDurationDays}-day payout window. From
-                    VIP 1 up, the inviter must be at least the invitee's VIP.
+                    Daily commission is paid on the income each downline member
+                    actually claims. Every package pays for its{" "}
+                    {rewardRules.packageDurationDays} claim days, a skipped day
+                    stays owed, and there is no VIP gate.
                   </p>
                 </div>
 
