@@ -88,8 +88,8 @@ function Page() {
         if (memberId)
           setMyCode(memberId.replace(/[^a-zA-Z0-9]/g, "").toUpperCase());
 
-        const [dueResult, todayResult, recruitmentResult] = await Promise.all([
-          supabase.rpc("team_commission_due"),
+        const [paidResult, todayResult, recruitmentResult] = await Promise.all([
+          supabase.rpc("team_commission_paid"),
           supabase.rpc("team_commission_today"),
           supabase
             .from("wallet_ledger")
@@ -98,7 +98,7 @@ function Page() {
             .eq("type", "recruitment_bonus")
             .eq("status", "completed"),
         ]);
-        if (!dueResult.error) setTeamCommission(Number(dueResult.data) || 0);
+        if (!paidResult.error) setTeamCommission(Number(paidResult.data) || 0);
         if (!todayResult.error) setTeamToday(Number(todayResult.data) || 0);
         if (!recruitmentResult.error) {
           setRecruitmentBonus(
@@ -262,7 +262,7 @@ function Page() {
                   {team.length} invites
                 </span>
                 <span className="rounded-full bg-background/15 px-3 py-1 text-xs font-bold tabular-nums">
-                  {etb(teamCommission)} to claim
+                  {etb(teamCommission)} total earned
                 </span>
                 <span className="rounded-full bg-background/15 px-3 py-1 text-xs font-bold tabular-nums">
                   {etb(teamToday)} earned today
@@ -414,7 +414,7 @@ function Page() {
               Paid on real claims only
             </span>
             <span className="rounded-full bg-card px-2 py-1">
-              Missed days stay owed
+              Credited automatically
             </span>
           </div>
         </div>

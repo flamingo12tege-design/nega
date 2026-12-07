@@ -1,6 +1,10 @@
 -- Diagnose team commission for one member (the INVITER).
 -- READ-ONLY: this script changes nothing.
 --
+-- Run TEAM_COMMISSION.sql first. Commission is now credited automatically on
+-- every downline daily-income claim, so `commission_due` should normally be 0
+-- after the one-time backfill. This script shows where every number came from.
+--
 -- 1. Change the value below to the inviter you are checking: member ID,
 --    phone number, or auth user UUID.
 -- 2. Run the whole file in the Supabase SQL Editor.
@@ -206,6 +210,7 @@ select
   w.claim_date,
   w.amount,
   w.status,
+  w.description,
   w.created_at
 from public.wallet_ledger w
 cross join target t

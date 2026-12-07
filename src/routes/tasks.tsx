@@ -106,27 +106,19 @@ function Page() {
   const allPackages = useStore((s) => s.packages);
   const claimedToday = claims.filter((c) => c.date === todayKey()).length;
 
-  // Team commission is computed by the database from the team's real claims.
-  const [teamDue, setTeamDue] = useState(0);
-  const [teamClaimedToday, setTeamClaimedToday] = useState(false);
+  // Team commission is credited by the database on every downline claim.
+  const [teamToday, setTeamToday] = useState(0);
+  const [teamTotal, setTeamTotal] = useState(0);
   useEffect(() => {
     if (!userId) return;
     let cancelled = false;
     void Promise.all([
-      supabase.rpc("team_commission_due"),
-      supabase
-        .from("wallet_ledger")
-        .select("id")
-        .eq("user_id", userId)
-        .eq("type", "team_commission")
-        .eq("claim_date", todayKey())
-        .limit(1),
-    ]).then(([due, claimed]) => {
+      supabase.rpc("team_commission_today"),
+      supabase.rpc("team_commission_paid"),
+    ]).then(([today, total]) => {
       if (cancelled) return;
-      if (!due.error) setTeamDue(Number(due.data) || 0);
-      if (!claimed.error) {
-        setTeamClaimedToday((claimed.data ?? []).length > 0);
-      }
+      if (!today.error) setTeamToday(Number(today.data) || 0);
+      if (!total.error) setTeamTotal(Number(total.data) || 0);
     });
     return () => {
       cancelled = true;
@@ -249,7 +241,7 @@ function Page() {
       ) === "claimable"
         ? sum + Math.round(appliance.dailyPayout)
         : sum,
-    Math.round(teamDue),
+    0,
   );
   const claimed = totalClaimed(claims);
   // Sunday closes task/income claims for everyone, including active packages.
@@ -323,61 +315,6 @@ function Page() {
       label: appliance?.name ?? "Daily income",
     });
     void queryClient.invalidateQueries({ queryKey: walletQueryKey });
-  };
-
-  const claimTeam = async () => {
-    if (sundayClosed) {
-      toast("No claim on Sunday", {
-        description: "Team commission is paused on Sundays. Come back Monday.",
-      });
-      return;
-    }
-    const { data, error } = await supabase.rpc("claim_team_commission");
-    if (error) {
-      const message = error.message ?? "";
-      if (/already claimed/i.test(message)) {
-        toast("Already claimed today", {
-          description: "Your next team commission unlocks tomorrow.",
-        });
-      } else if (/sunday/i.test(message)) {
-        toast("No claim on Sunday", {
-          description:
-            "Team commission is paused on Sundays. Come back Monday.",
-        });
-      } else if (/no team commission due/i.test(message)) {
-        toast("No team commission due", {
-          description: "Eligible active members are needed to earn.",
-        });
-      } else if (
-        /could not find the function|does not exist|unknown function/i.test(
-          message,
-        )
-      ) {
-        toast.error("Team commission needs an update", {
-          description: "Please run TEAM_COMMISSION.sql in Supabase.",
-        });
-      } else {
-        toast.error("Could not claim team commission", {
-          description: message,
-        });
-      }
-      return;
-    }
-
-    const amount = Number(data) || 0;
-    setTeamDue(0);
-    setTeamClaimedToday(true);
-    setSuccess({
-      title: "Income!",
-      amount: Math.round(amount),
-      label: "Team commission",
-    });
-    void queryClient.invalidateQueries({ queryKey: walletQueryKey });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.teamCommission });
-    if (userId)
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.profile(userId),
-      });
   };
 
   const claimFreeTask = async () => {
@@ -752,31 +689,21 @@ function Page() {
               <p className="font-bold">Team commission</p>
               <p className="text-xs text-muted-foreground">
                 {commissionRates.map((p) => `${p}%`).join(" · ")} from A / B / C
-                levels · on real claims
+                levels · paid automatically
               </p>
               <p className="mt-1 text-sm font-bold tabular-nums text-primary">
-                {etb(teamDue)} ready to claim
+                {etb(teamToday)} today · {etb(teamTotal)} total
               </p>
             </div>
-            <button
-              disabled={sundayClosed || teamClaimedToday || teamDue <= 0}
-              onClick={() => void claimTeam()}
-              className="press shrink-0 rounded-xl bg-accent px-4 py-2.5 text-sm font-bold text-accent-foreground disabled:bg-muted disabled:text-muted-foreground"
-            >
-              {sundayClosed
-                ? "No claim on Sunday"
-                : teamClaimedToday
-                  ? "Claimed today"
-                  : teamDue <= 0
-                    ? "Nothing due"
-                    : "Claim today"}
-            </button>
+            <span className="shrink-0 rounded-xl bg-success/15 px-3 py-2 text-xs font-bold text-success">
+              Auto-credited
+            </span>
           </div>
           <p className="mt-3 flex items-center gap-1.5 rounded-xl bg-muted px-3 py-2 text-xs text-muted-foreground">
             <Clock3 className="h-3.5 w-3.5" />
-            Earned from the daily income your team actually claims, for up to{" "}
-            {rewardRules.packageDurationDays} claim days per package. Days you
-            skip stay owed and are paid with your next claim.
+            Whenever someone in your A / B / C team claims daily income, your
+            share is added straight to your wallet — no claim needed. Each
+            credit names the member and level it came from.
           </p>
         </div>
       </Section>

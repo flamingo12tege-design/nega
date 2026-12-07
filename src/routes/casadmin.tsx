@@ -2169,17 +2169,18 @@ function Page({
                       </span>
                     </div>
                     <div className="flex items-center justify-between gap-2 py-2">
-                      <span>Missed claim days</span>
+                      <span>Credit timing</span>
                       <span className="font-bold text-primary">
-                        Paid with next claim
+                        Instant on claim
                       </span>
                     </div>
                   </div>
                   <p className="mt-3 text-xs text-muted-foreground">
-                    Daily commission is paid on the income each downline member
-                    actually claims. Every package pays for its{" "}
-                    {rewardRules.packageDurationDays} claim days, a skipped day
-                    stays owed, and there is no VIP gate.
+                    Daily commission is credited automatically the moment a
+                    downline member claims daily income — no task claim and no
+                    VIP gate. Each package pays on its{" "}
+                    {rewardRules.packageDurationDays} claim days, and every
+                    credit names the member and level it came from.
                   </p>
                 </div>
 
