@@ -1,8 +1,9 @@
 -- Admin money totals RPC
 -- Run this in the Supabase SQL Editor. Safe to re-run.
 --
--- Powers the Overview money card: all-time deposited/withdrawn, what is still
--- sitting in member wallets, and how much was APPROVED today (EAT).
+-- Powers the Overview money card: all-time deposited/withdrawn, the number of
+-- approved deposits (not just members), what is still sitting in member
+-- wallets, and how much was APPROVED today (EAT).
 --
 -- "Today" uses the audit trail's approval time, not the member's request time,
 -- so a deposit submitted yesterday but approved today still counts today. When
@@ -26,6 +27,7 @@ declare
   v_today date := (now() at time zone 'Africa/Addis_Ababa')::date;
   v_deposited numeric;
   v_depositors integer;
+  v_deposit_count integer;
   v_deposited_today numeric := 0;
   v_depositors_today integer := 0;
   v_deposits_today integer := 0;
@@ -44,9 +46,10 @@ begin
     raise exception 'Admin access required';
   end if;
 
-  -- All-time totals.
-  select coalesce(sum(abs(amount)), 0), count(distinct user_id)
-    into v_deposited, v_depositors
+  -- All-time totals. The count is the number of approved deposits, which can
+  -- be higher than the number of members when someone deposits more than once.
+  select coalesce(sum(abs(amount)), 0), count(distinct user_id), count(*)
+    into v_deposited, v_depositors, v_deposit_count
   from public.wallet_ledger
   where lower(coalesce(type, '')) in ('deposit', 'recharge')
     and lower(coalesce(status, '')) = 'completed';
@@ -110,6 +113,7 @@ begin
   return jsonb_build_object(
     'deposited', v_deposited,
     'depositors', v_depositors,
+    'deposit_count', v_deposit_count,
     'deposited_today', v_deposited_today,
     'depositors_today', v_depositors_today,
     'deposits_today', v_deposits_today,
@@ -125,5 +129,22 @@ $money$;
 
 revoke all on function public.get_admin_money_totals() from public;
 grant execute on function public.get_admin_money_totals() to authenticated;
+
+-- Live counters: stream wallet_ledger changes to the admin console so the
+-- Overview updates the moment another admin approves a deposit. Harmless when
+-- the publication is missing; the app also polls while the tab is open.
+do $realtime$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    begin
+      alter publication supabase_realtime add table public.wallet_ledger;
+    exception
+      when duplicate_object then null;
+      when others then
+        raise warning 'Could not add wallet_ledger to supabase_realtime: %', sqlerrm;
+    end;
+  end if;
+end;
+$realtime$;
 
 notify pgrst, 'reload schema';

@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
   Users,
@@ -653,6 +653,8 @@ function Page({
     deposited: number;
     withdrawn: number;
     depositors: number;
+    /** Number of approved deposits, which can exceed the member count. */
+    deposits: number;
     payouts: number;
     /** Today's figures in EAT; null until the RPC returns them. */
     depositedToday: number | null;
@@ -664,6 +666,7 @@ function Page({
     deposited: 0,
     withdrawn: 0,
     depositors: 0,
+    deposits: 0,
     payouts: 0,
     depositedToday: null,
     depositorsToday: null,
@@ -1664,7 +1667,41 @@ function Page({
     await loadActivePackageMap();
   };
 
-  const loadOverviewStats = async () => {
+  /** Today's approved money counted in the browser (EAT day window). */
+  const ledgerTodayTotals = useCallback(async () => {
+    const start = new Date(`${todayKey()}T00:00:00+03:00`).toISOString();
+    const [{ data: deposits }, { data: withdrawals }] = await Promise.all([
+      supabase
+        .from("wallet_ledger")
+        .select("user_id,amount")
+        .in("type", ["deposit", "recharge"])
+        .eq("status", "completed")
+        .gte("created_at", start),
+      supabase
+        .from("wallet_ledger")
+        .select("amount")
+        .eq("type", "withdrawal")
+        .eq("status", "completed")
+        .gte("created_at", start),
+    ]);
+    const depositRows = deposits ?? [];
+    const withdrawalRows = withdrawals ?? [];
+    return {
+      depositedToday: depositRows.reduce(
+        (sum, row) => sum + Math.abs(Number(row.amount) || 0),
+        0,
+      ),
+      depositorsToday: new Set(depositRows.map((row) => row.user_id)).size,
+      depositsToday: depositRows.length,
+      withdrawnToday: withdrawalRows.reduce(
+        (sum, row) => sum + Math.abs(Number(row.amount) || 0),
+        0,
+      ),
+      payoutsToday: withdrawalRows.length,
+    };
+  }, []);
+
+  const loadOverviewStats = useCallback(async () => {
     const [{ count }, totals] = await Promise.all([
       supabase
         .from("purchases")
@@ -1676,22 +1713,37 @@ function Page({
 
     if (!totals.error && totals.data) {
       const row = totals.data as Record<string, unknown>;
-      // Older installs return only all-time totals; hide the today line then.
+      // Count today's approved money from the ledger when the installed RPC is
+      // older and does not return it, so the counter is never blank.
       const hasToday = row["deposited_today"] !== undefined;
+      const today = hasToday
+        ? {
+            depositedToday: Math.abs(Number(row["deposited_today"] ?? 0)),
+            depositorsToday: Number(row["depositors_today"] ?? 0),
+            depositsToday: Number(row["deposits_today"] ?? 0),
+            withdrawnToday: Math.abs(Number(row["withdrawn_today"] ?? 0)),
+            payoutsToday: Number(row["payouts_today"] ?? 0),
+          }
+        : await ledgerTodayTotals();
+
+      // Same for the all-time deposit count: fall back to a cheap head count.
+      let depositCount = Number(row["deposit_count"]);
+      if (!Number.isFinite(depositCount)) {
+        const { count: depositRows } = await supabase
+          .from("wallet_ledger")
+          .select("id", { count: "exact", head: true })
+          .in("type", ["deposit", "recharge"])
+          .eq("status", "completed");
+        depositCount = depositRows ?? 0;
+      }
+
       setMoneyTotals({
         deposited: Math.abs(Number(row["deposited"] ?? 0)),
         withdrawn: Math.abs(Number(row["withdrawn"] ?? 0)),
         depositors: Number(row["depositors"] ?? 0),
+        deposits: depositCount,
         payouts: Number(row["payouts"] ?? 0),
-        depositedToday: hasToday
-          ? Math.abs(Number(row["deposited_today"] ?? 0))
-          : null,
-        depositorsToday: hasToday ? Number(row["depositors_today"] ?? 0) : null,
-        depositsToday: hasToday ? Number(row["deposits_today"] ?? 0) : null,
-        withdrawnToday: hasToday
-          ? Math.abs(Number(row["withdrawn_today"] ?? 0))
-          : null,
-        payoutsToday: hasToday ? Number(row["payouts_today"] ?? 0) : null,
+        ...today,
       });
       return;
     }
@@ -1729,6 +1781,7 @@ function Page({
         0,
       ),
       depositors: new Set(depositRows.map((row) => row.user_id)).size,
+      deposits: depositRows.length,
       payouts: withdrawalRows.length,
       depositedToday: depositsToday.reduce(
         (sum, row) => sum + Math.abs(Number(row.amount) || 0),
@@ -1742,18 +1795,47 @@ function Page({
       ),
       payoutsToday: withdrawalsToday.length,
     });
-  };
+  }, [ledgerTodayTotals]);
 
   useEffect(() => {
     void loadMembers();
     void loadActivePackageMap();
   }, []);
 
-  // Money totals must be re-read every time the Overview is opened: approving
-  // a withdrawal changes them, and the admin expects the card to reflect it.
+  // Live Overview counters. Another admin may approve a deposit at any moment,
+  // so the card is re-read when the tab opens, whenever the window regains
+  // focus, every 15 seconds while it is open, and whenever wallet_ledger
+  // changes (realtime is optional — polling covers installs without it).
   useEffect(() => {
-    if (tab === "analytics") void loadOverviewStats();
-  }, [tab]);
+    if (tab !== "analytics") return;
+    void loadOverviewStats();
+
+    const timer = window.setInterval(() => {
+      void loadOverviewStats();
+    }, 15_000);
+
+    const refresh = () => {
+      if (document.visibilityState === "visible") void loadOverviewStats();
+    };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+
+    const channel = supabase
+      .channel(`admin_money_totals_${Date.now()}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "wallet_ledger" },
+        () => void loadOverviewStats(),
+      )
+      .subscribe();
+
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+      void supabase.removeChannel(channel);
+    };
+  }, [tab, loadOverviewStats]);
 
   // Clear member-specific inputs whenever the admin opens a different member.
   useEffect(() => {
@@ -1872,7 +1954,10 @@ function Page({
                       Live counters across deposits, packages and review queues.
                     </p>
                   </div>
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-success/10 px-3 py-1 text-[11px] font-bold text-success">
+                  <span
+                    className="inline-flex items-center gap-1.5 rounded-full bg-success/10 px-3 py-1 text-[11px] font-bold text-success"
+                    title="Refreshes every 15 seconds, on focus, and when a deposit or withdrawal changes"
+                  >
                     <span className="h-1.5 w-1.5 rounded-full bg-success" />{" "}
                     Live data
                   </span>
@@ -1896,12 +1981,19 @@ function Page({
                           {etb(moneyTotals.deposited)}
                         </p>
                         <p className="mt-0.5 text-[11px] text-primary-foreground/60">
-                          All time · {moneyTotals.depositors.toLocaleString()}{" "}
+                          All time · {moneyTotals.deposits.toLocaleString()}{" "}
+                          {moneyTotals.deposits === 1 ? "deposit" : "deposits"}{" "}
+                          · {moneyTotals.depositors.toLocaleString()}{" "}
                           {moneyTotals.depositors === 1 ? "member" : "members"}
                         </p>
                         {moneyTotals.depositedToday !== null && (
                           <p className="mt-1.5 rounded-full bg-accent/20 px-2 py-0.5 text-center text-[11px] font-bold text-accent">
                             Today ·{" "}
+                            {(moneyTotals.depositsToday ?? 0).toLocaleString()}{" "}
+                            {moneyTotals.depositsToday === 1
+                              ? "deposit"
+                              : "deposits"}{" "}
+                            ·{" "}
                             {(
                               moneyTotals.depositorsToday ?? 0
                             ).toLocaleString()}{" "}
