@@ -38,7 +38,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { dailyCommission } from "@/lib/referral";
-import { etb, fmtDate, fmtDateTime } from "@/lib/format";
+import { etb, fmtDate, fmtDateTime, maskAccount } from "@/lib/format";
 import { defaultNewsImage, rewardRules } from "@/lib/mock-data";
 import { actions, useReferral, useStore } from "@/lib/store";
 import type { AdminUser, TxType } from "@/lib/mock-data";
@@ -150,7 +150,9 @@ const auditActionLabel = (action: string) => {
     "admin.login": "Signed in",
     "admin.logout": "Signed out",
     "deposit.approved": "Approved deposit",
+    "deposit.auto_approved": "Auto-approved deposit",
     "deposit.rejected": "Rejected deposit",
+    "deposit.failed": "Failed deposit",
     "withdrawal.approved": "Approved withdrawal",
     "withdrawal.rejected": "Rejected withdrawal",
     "purchase.approved": "Approved package request",
@@ -181,6 +183,38 @@ const auditActionTone = (action: string) => {
     return "bg-destructive/10 text-destructive";
   if (/locked|adjusted|rules/.test(action)) return "bg-warning/20 text-primary";
   return "bg-secondary text-primary";
+};
+
+/** The member and account an audit row acted on. */
+type AuditAccount = {
+  memberId: string | null;
+  phone: string | null;
+  amount: number | null;
+  status: string | null;
+  bankAccount: string | null;
+  transactionRef: string | null;
+};
+
+/** Ledger status tone: red only while pending; rejected/failed stay navy. */
+const auditStatusTone = (status: string) => {
+  const value = status.toLowerCase();
+  if (value === "pending") return "text-destructive";
+  if (
+    ["completed", "approved", "success", "successful", "verified"].includes(
+      value,
+    )
+  )
+    return "text-success";
+  return "text-primary";
+};
+
+const auditStatusLabel = (status: string) => {
+  const value = status.toLowerCase();
+  if (value === "completed" || value === "approved") return "Completed";
+  if (value === "pending") return "Pending";
+  if (value === "rejected") return "Rejected";
+  if (value === "failed") return "Failed";
+  return status.charAt(0).toUpperCase() + status.slice(1);
 };
 
 /** Short, readable device name from a user-agent string. */
@@ -689,6 +723,8 @@ function Page({
       ip_address: string | null;
       user_agent: string | null;
       metadata: Record<string, unknown> | null;
+      /** Resolved member/bank details for deposit and withdrawal actions. */
+      account: AuditAccount | null;
       created_at: string;
     }>
   >([]);
@@ -744,21 +780,117 @@ function Page({
     const rows = (Array.isArray(data) ? data : []) as Array<
       Record<string, unknown>
     >;
+    const records = rows.map((row) => ({
+      id: String(row["id"] ?? ""),
+      admin_email: row["admin_email"] ? String(row["admin_email"]) : null,
+      action: String(row["action"] ?? "unknown"),
+      target_type: row["target_type"] ? String(row["target_type"]) : null,
+      target_id: row["target_id"] ? String(row["target_id"]) : null,
+      member_id: row["member_id"] ? String(row["member_id"]) : null,
+      ip_address: row["ip_address"] ? String(row["ip_address"]) : null,
+      user_agent: row["user_agent"] ? String(row["user_agent"]) : null,
+      metadata: (row["metadata"] && typeof row["metadata"] === "object"
+        ? row["metadata"]
+        : null) as Record<string, unknown> | null,
+      account: null as AuditAccount | null,
+      created_at: String(row["created_at"] ?? ""),
+    }));
+
+    // Resolve the deposit/withdrawal behind each action so the trail names the
+    // member and the bank account, not just a ledger id.
+    const moneyTargets = new Set<string>();
+    for (const row of records) {
+      if (!row.target_id) continue;
+      if (
+        row.target_type === "wallet_ledger" ||
+        /^(deposit|withdrawal)\./.test(row.action)
+      ) {
+        moneyTargets.add(row.target_id);
+      }
+    }
+
+    const ledgerMap = new Map<
+      string,
+      {
+        userId: string;
+        amount: number;
+        status: string | null;
+        transactionRef: string | null;
+      }
+    >();
+    const profileMap = new Map<
+      string,
+      {
+        memberId: string | null;
+        phone: string | null;
+        bankAccount: string | null;
+      }
+    >();
+
+    const ledgerIds = [...moneyTargets];
+    if (ledgerIds.length > 0) {
+      const { data: ledgerRows } = await supabase
+        .from("wallet_ledger")
+        .select("id,user_id,amount,status,transaction_ref")
+        .in("id", ledgerIds);
+      for (const ledger of ledgerRows ?? []) {
+        ledgerMap.set(String(ledger.id), {
+          userId: String(ledger.user_id),
+          amount: Math.abs(Number(ledger.amount) || 0),
+          status: ledger.status ? String(ledger.status) : null,
+          transactionRef: ledger.transaction_ref
+            ? String(ledger.transaction_ref)
+            : null,
+        });
+      }
+
+      const userIds = [
+        ...new Set([...ledgerMap.values()].map((l) => l.userId)),
+      ];
+      if (userIds.length > 0) {
+        const { data: profiles } = await supabase
+          .from("profiles")
+          .select("id,member_id,phone,payout_account")
+          .in("id", userIds);
+        for (const profile of profiles ?? []) {
+          profileMap.set(String(profile.id), {
+            memberId: profile.member_id ? String(profile.member_id) : null,
+            phone: profile.phone ? String(profile.phone) : null,
+            bankAccount: profile.payout_account
+              ? String(profile.payout_account)
+              : null,
+          });
+        }
+      }
+    }
+
     setAuditLogs(
-      rows.map((row) => ({
-        id: String(row["id"] ?? ""),
-        admin_email: row["admin_email"] ? String(row["admin_email"]) : null,
-        action: String(row["action"] ?? "unknown"),
-        target_type: row["target_type"] ? String(row["target_type"]) : null,
-        target_id: row["target_id"] ? String(row["target_id"]) : null,
-        member_id: row["member_id"] ? String(row["member_id"]) : null,
-        ip_address: row["ip_address"] ? String(row["ip_address"]) : null,
-        user_agent: row["user_agent"] ? String(row["user_agent"]) : null,
-        metadata: (row["metadata"] && typeof row["metadata"] === "object"
-          ? row["metadata"]
-          : null) as Record<string, unknown> | null,
-        created_at: String(row["created_at"] ?? ""),
-      })),
+      records.map((row) => {
+        const meta = (row.metadata ?? {}) as Record<string, unknown>;
+        const link = row.target_id ? ledgerMap.get(row.target_id) : undefined;
+        const profile = link ? profileMap.get(link.userId) : undefined;
+        const metaMember =
+          typeof meta["member_id"] === "string" ? meta["member_id"] : null;
+        const metaAmount = Number(meta["amount"]);
+
+        return {
+          ...row,
+          member_id: row.member_id ?? profile?.memberId ?? metaMember,
+          account:
+            link || profile
+              ? {
+                  memberId: profile?.memberId ?? metaMember ?? null,
+                  phone: profile?.phone ?? null,
+                  amount:
+                    link?.amount ??
+                    (Number.isFinite(metaAmount) ? metaAmount : null),
+                  status: link?.status ?? null,
+                  bankAccount: profile?.bankAccount ?? null,
+                  transactionRef: link?.transactionRef ?? null,
+                }
+              : null,
+        };
+      }),
     );
   };
 
@@ -3777,7 +3909,7 @@ function Page({
                     </h2>
                     <p className="mt-1 max-w-lg text-sm text-primary-foreground/70">
                       Sign-ins, approvals, rejections and rule changes, with the
-                      admin email, IP address and device.
+                      member account, amount and resulting status.
                     </p>
                   </div>
                   <button
@@ -3874,17 +4006,55 @@ function Page({
                               <Monitor className="h-3 w-3" />
                               {deviceLabel(row.user_agent)}
                             </span>
-                            {row.member_id && (
+                            {!row.account && row.member_id && (
                               <span className="truncate">
                                 Member {row.member_id}
                               </span>
                             )}
-                            {row.target_type && row.target_id && (
-                              <span className="truncate">
-                                Target {row.target_type} · {row.target_id}
-                              </span>
-                            )}
                           </p>
+                          {row.account ? (
+                            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+                              <span className="font-semibold text-foreground">
+                                {row.account.memberId
+                                  ? `Member ${row.account.memberId}`
+                                  : "Member unknown"}
+                              </span>
+                              {row.account.phone && (
+                                <span className="text-muted-foreground">
+                                  {row.account.phone}
+                                </span>
+                              )}
+                              {row.account.amount !== null && (
+                                <span className="font-bold tabular-nums text-foreground">
+                                  {etb(row.account.amount)}
+                                </span>
+                              )}
+                              {row.account.status && (
+                                <span
+                                  className={`font-bold ${auditStatusTone(row.account.status)}`}
+                                >
+                                  {auditStatusLabel(row.account.status)}
+                                </span>
+                              )}
+                              {row.account.bankAccount && (
+                                <span className="tabular-nums text-muted-foreground">
+                                  Account {maskAccount(row.account.bankAccount)}
+                                </span>
+                              )}
+                              {row.account.transactionRef && (
+                                <span className="truncate text-muted-foreground">
+                                  Ref {row.account.transactionRef}
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            row.target_type &&
+                            row.target_id && (
+                              <p className="mt-1.5 truncate text-[11px] text-muted-foreground">
+                                Target {row.target_type} · {row.target_id}
+                              </p>
+                            )
+                          )}
                         </div>
                         <time
                           dateTime={row.created_at}
