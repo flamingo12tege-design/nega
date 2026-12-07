@@ -741,6 +741,12 @@ function Page({
     }>
   >([]);
   const [auditLoading, setAuditLoading] = useState(false);
+  const [auditCounts, setAuditCounts] = useState<{
+    approvedDeposits: number;
+    rejectedDeposits: number;
+    approvedWithdrawals: number;
+    rejectedWithdrawals: number;
+  } | null>(null);
   const [giftCodes, setGiftCodes] = useState<
     Array<{
       id: string;
@@ -780,15 +786,51 @@ function Page({
 
   const loadAuditLogs = async () => {
     setAuditLoading(true);
-    const { data, error } = await supabase
-      .from("admin_audit_logs")
-      .select(
-        "id,admin_email,action,target_type,target_id,member_id,ip_address,user_agent,metadata,created_at",
-      )
-      .order("created_at", { ascending: false })
-      .limit(100);
+    // Totals come from the ledger, not the 100-row audit window, so the count
+    // is the real number of approved/rejected deposits and withdrawals.
+    const countLedger = (types: string[], status: string) =>
+      supabase
+        .from("wallet_ledger")
+        .select("id", { count: "exact", head: true })
+        .in("type", types)
+        .eq("status", status);
+
+    const [
+      { data, error },
+      approvedDeposits,
+      rejectedDeposits,
+      approvedWithdrawals,
+      rejectedWithdrawals,
+    ] = await Promise.all([
+      supabase
+        .from("admin_audit_logs")
+        .select(
+          "id,admin_email,action,target_type,target_id,member_id,ip_address,user_agent,metadata,created_at",
+        )
+        .order("created_at", { ascending: false })
+        .limit(100),
+      countLedger(["deposit", "recharge"], "completed"),
+      countLedger(["deposit", "recharge"], "rejected"),
+      countLedger(["withdrawal"], "completed"),
+      countLedger(["withdrawal"], "rejected"),
+    ]);
+
     setAuditLoading(false);
     if (error) return;
+
+    if (
+      !approvedDeposits.error &&
+      !rejectedDeposits.error &&
+      !approvedWithdrawals.error &&
+      !rejectedWithdrawals.error
+    ) {
+      setAuditCounts({
+        approvedDeposits: approvedDeposits.count ?? 0,
+        rejectedDeposits: rejectedDeposits.count ?? 0,
+        approvedWithdrawals: approvedWithdrawals.count ?? 0,
+        rejectedWithdrawals: rejectedWithdrawals.count ?? 0,
+      });
+    }
     const rows = (Array.isArray(data) ? data : []) as Array<
       Record<string, unknown>
     >;
@@ -4014,6 +4056,55 @@ function Page({
                   </div>
                 </div>
               </section>
+
+              {auditCounts && (
+                <div className={card}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="font-bold">Deposit and withdrawal totals</p>
+                    <span className="rounded-full bg-secondary px-2.5 py-1 text-[11px] font-bold text-primary">
+                      All time
+                    </span>
+                  </div>
+                  <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    {[
+                      {
+                        label: "Approved deposits",
+                        value: auditCounts.approvedDeposits,
+                        tone: "text-success",
+                      },
+                      {
+                        label: "Rejected deposits",
+                        value: auditCounts.rejectedDeposits,
+                        tone: "text-primary",
+                      },
+                      {
+                        label: "Approved withdrawals",
+                        value: auditCounts.approvedWithdrawals,
+                        tone: "text-success",
+                      },
+                      {
+                        label: "Rejected withdrawals",
+                        value: auditCounts.rejectedWithdrawals,
+                        tone: "text-primary",
+                      },
+                    ].map((item) => (
+                      <div
+                        key={item.label}
+                        className="rounded-2xl bg-surface p-3 ring-1 ring-border/50"
+                      >
+                        <p
+                          className={`text-2xl font-extrabold tabular-nums ${item.tone}`}
+                        >
+                          {item.value.toLocaleString()}
+                        </p>
+                        <p className="mt-0.5 text-[11px] font-semibold text-muted-foreground">
+                          {item.label}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div className={card}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
