@@ -162,4 +162,20 @@ $admin$;
 revoke all on function public.get_admin_members() from public;
 grant execute on function public.get_admin_members() to authenticated;
 
+-- Realtime: an open tab signs out the moment a member is banned. Profiles RLS
+-- only exposes a member's own row, so subscribers still see nothing else.
+do $rt$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    begin
+      alter publication supabase_realtime add table public.profiles;
+    exception
+      when duplicate_object then null;
+      when others then
+        raise warning 'Could not add profiles to supabase_realtime: %', sqlerrm;
+    end;
+  end if;
+end
+$rt$;
+
 notify pgrst, 'reload schema';

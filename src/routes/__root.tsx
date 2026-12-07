@@ -294,13 +294,13 @@ function RootComponent() {
         const userId = sessionData.session?.user.id;
         let signedIn = Boolean(sessionData.session);
         // A deleted profile leaves the auth session alive. Sign out that user
-        // on page load as well, not just at the login form.
-        if (
-          signedIn &&
-          userId &&
-          (await verifyAccountProfile(userId)) === "missing"
-        ) {
-          signedIn = false;
+        // on page load as well, not just at the login form. A banned member is
+        // signed out by verifyAccountProfile too.
+        if (signedIn && userId) {
+          const profileStatus = await verifyAccountProfile(userId);
+          if (profileStatus === "missing" || profileStatus === "banned") {
+            signedIn = false;
+          }
         }
         actions.setLoggedIn(signedIn);
         setHasSession(signedIn);
@@ -380,6 +380,65 @@ function RootComponent() {
 
     return () => authListener.subscription.unsubscribe();
   }, [queryClient]);
+
+  // Ban enforcement: a member banned by an admin must be signed out without
+  // waiting for a reload. Realtime delivers the ban instantly once profiles is
+  // in the realtime publication; a slow poll and a focus check cover the rest.
+  useEffect(() => {
+    if (!authed) return;
+    let cancelled = false;
+
+    const checkBan = async () => {
+      const { data } = await supabase.auth.getSession();
+      const userId = data.session?.user.id;
+      if (!userId || cancelled) return;
+      const status = await verifyAccountProfile(userId);
+      if (cancelled) return;
+      if (status === "banned" || status === "missing") {
+        actions.setLoggedIn(false);
+        setHasSession(false);
+      }
+    };
+
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void checkBan();
+    };
+
+    const interval = window.setInterval(() => void checkBan(), 60_000);
+    window.addEventListener("focus", onVisible);
+    document.addEventListener("visibilitychange", onVisible);
+
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    void supabase.auth.getSession().then(({ data }) => {
+      const userId = data.session?.user.id;
+      if (!userId || cancelled) return;
+      channel = supabase
+        .channel(`profile-ban-${userId}`)
+        .on(
+          "postgres_changes",
+          {
+            event: "UPDATE",
+            schema: "public",
+            table: "profiles",
+            filter: `id=eq.${userId}`,
+          },
+          (payload) => {
+            if ((payload.new as { is_banned?: boolean }).is_banned === true) {
+              void checkBan();
+            }
+          },
+        )
+        .subscribe();
+    });
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+      window.removeEventListener("focus", onVisible);
+      document.removeEventListener("visibilitychange", onVisible);
+      if (channel) void supabase.removeChannel(channel);
+    };
+  }, [authed]);
 
   // URL guards: signed-out visitors are sent to the auth page, signed-in members skip it.
   useEffect(() => {

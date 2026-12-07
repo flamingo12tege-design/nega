@@ -32,7 +32,10 @@ describe("verifyAccountProfile", () => {
   });
 
   it("keeps a user signed in when the profile exists", async () => {
-    mocks.maybeSingle.mockResolvedValue({ data: { id: "user-1" }, error: null });
+    mocks.maybeSingle.mockResolvedValue({
+      data: { id: "user-1" },
+      error: null,
+    });
 
     expect(await verifyAccountProfile("user-1")).toBe("active");
     expect(mocks.signOut).not.toHaveBeenCalled();
@@ -45,6 +48,28 @@ describe("verifyAccountProfile", () => {
     });
 
     expect(await verifyAccountProfile("user-1")).toBe("error");
+    expect(mocks.signOut).not.toHaveBeenCalled();
+  });
+
+  it("signs out a banned member", async () => {
+    mocks.maybeSingle.mockResolvedValue({
+      data: { id: "user-1", is_banned: true },
+      error: null,
+    });
+
+    expect(await verifyAccountProfile("user-1")).toBe("banned");
+    expect(mocks.signOut).toHaveBeenCalledTimes(1);
+  });
+
+  it("still signs in before MEMBER_BAN.sql adds is_banned", async () => {
+    mocks.maybeSingle
+      .mockResolvedValueOnce({
+        data: null,
+        error: { message: "column profiles.is_banned does not exist" },
+      })
+      .mockResolvedValueOnce({ data: { id: "user-1" }, error: null });
+
+    expect(await verifyAccountProfile("user-1")).toBe("active");
     expect(mocks.signOut).not.toHaveBeenCalled();
   });
 });
