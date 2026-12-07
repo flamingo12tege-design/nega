@@ -93,6 +93,24 @@ const withdrawalPayout = (gross: number) =>
 const withdrawalAccount = (description: string | null) =>
   String(description ?? "").match(/\b\d{13}\b/)?.[0] ?? null;
 
+/** The request description also carries the holder name in parentheses. */
+const withdrawalAccountName = (description: string | null) =>
+  String(description ?? "")
+    .match(/\(([^()]{2,80})\)/)?.[1]
+    ?.trim() ?? null;
+
+/** Compare holder names ignoring case, spacing and punctuation. */
+const sameAccountName = (a: string | null, b: string | null) => {
+  const norm = (value: string | null) =>
+    String(value ?? "")
+      .toLowerCase()
+      .replace(/[.,'’\-_()/]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  const left = norm(a);
+  return Boolean(left) && left === norm(b);
+};
+
 const ledgerStatus = (status: string | null | undefined) => {
   const value = String(status ?? "").toLowerCase();
   if (value === "completed" || value === "approved")
@@ -618,6 +636,7 @@ function Page({
       member_id: string | null;
       phone: string | null;
       payout_account: string | null;
+      payout_account_name: string | null;
       joined_at: string | null;
     }>
   >([]);
@@ -877,6 +896,8 @@ function Page({
             member_id: (typed["member_id"] as string | null) ?? null,
             phone: (typed["phone"] as string | null) ?? null,
             payout_account: (typed["payout_account"] as string | null) ?? null,
+            payout_account_name:
+              (typed["payout_account_name"] as string | null) ?? null,
             joined_at: (typed["joined_at"] as string | null) ?? null,
           };
         }),
@@ -907,7 +928,9 @@ function Page({
     const { data: profiles } = ids.length
       ? await supabase
           .from("profiles")
-          .select("id,member_id,phone,payout_account,created_at")
+          .select(
+            "id,member_id,phone,payout_account,payout_account_name,created_at",
+          )
           .in("id", ids)
       : { data: [] };
     const profileMap = new Map((profiles ?? []).map((p) => [p.id, p]));
@@ -921,6 +944,7 @@ function Page({
           member_id: profile?.member_id ?? null,
           phone: profile?.phone ?? null,
           payout_account: profile?.payout_account ?? null,
+          payout_account_name: profile?.payout_account_name ?? null,
           joined_at: profile?.created_at ?? null,
         };
       }),
@@ -3492,12 +3516,30 @@ function Page({
                             savedAccount &&
                             requestedAccount === savedAccount,
                           );
+                          const requestedName = withdrawalAccountName(
+                            row.description,
+                          );
+                          const savedName = String(
+                            row.payout_account_name ?? "",
+                          ).trim();
+                          const nameMatches = sameAccountName(
+                            requestedName,
+                            savedName,
+                          );
+                          // Requests created before holder names were stored
+                          // have no snapshot. For those, the profile name is the
+                          // only record, so require it but do not compare.
+                          const nameOk = requestedName
+                            ? nameMatches
+                            : Boolean(savedName);
                           const identityMissing = !row.member_id && !row.phone;
                           const canApprove = Boolean(
                             row.member_id &&
                             row.phone &&
                             requestedAccount &&
-                            accountMatches,
+                            accountMatches &&
+                            savedName &&
+                            nameOk,
                           );
                           const approveHint = identityMissing
                             ? "No profile identity found for this member"
@@ -3505,7 +3547,11 @@ function Page({
                               ? "Bank account is missing from the request or profile"
                               : !accountMatches
                                 ? "Requested account does not match the saved profile"
-                                : "";
+                                : !savedName
+                                  ? "No account holder name saved on the profile"
+                                  : !nameOk
+                                    ? "Requested account name does not match the saved profile"
+                                    : "";
                           return (
                             <div
                               key={row.id}
@@ -3587,27 +3633,45 @@ function Page({
                                 <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
                                   Bank details
                                 </p>
-                                <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+                                <div className="mt-1.5 grid gap-1.5 text-xs sm:grid-cols-2">
                                   <span>
-                                    Requested{" "}
+                                    Requested account{" "}
                                     <strong className="tabular-nums">
                                       {requestedAccount || "Not found"}
                                     </strong>
                                   </span>
                                   <span>
-                                    Saved{" "}
+                                    Saved account{" "}
                                     <strong className="tabular-nums">
                                       {savedAccount || "Not on profile"}
                                     </strong>
                                   </span>
-                                  <span
-                                    className={`font-bold ${accountMatches ? "text-success" : "text-destructive"}`}
-                                  >
-                                    {accountMatches
-                                      ? "Matches saved account"
-                                      : "Verify manually"}
+                                  <span>
+                                    Requested name{" "}
+                                    <strong>
+                                      {requestedName || "Not in request"}
+                                    </strong>
+                                  </span>
+                                  <span>
+                                    Saved name{" "}
+                                    <strong>
+                                      {savedName || "Not on profile"}
+                                    </strong>
                                   </span>
                                 </div>
+                                <p
+                                  className={`mt-2 font-bold ${accountMatches && nameOk ? "text-success" : "text-destructive"}`}
+                                >
+                                  {!savedName
+                                    ? "No holder name on the profile — do not pay"
+                                    : !accountMatches
+                                      ? "Account number does not match the profile"
+                                      : !requestedName
+                                        ? "Holder name on profile (older request, no name stored in it)"
+                                        : nameMatches
+                                          ? "Account and holder name match the profile"
+                                          : "Holder name does not match the profile"}
+                                </p>
                               </div>
 
                               {identityMissing && (

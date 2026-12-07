@@ -467,14 +467,19 @@ function PayoutAccount() {
   const { userId } = useSessionUser();
   const profileQuery = useProfile(userId);
   const saved = useStore((s) => s.payoutAccount);
+  const savedName = useStore((s) => s.payoutAccountName);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(saved);
+  const [name, setName] = useState(savedName);
   const [touched, setTouched] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const isValid = /^\d{13}$/.test(value);
+  const nameValid = name.trim().length >= 2 && !/\d/.test(name);
   const showError = touched && !isValid;
+  const showNameError = touched && !nameValid;
+  const complete = Boolean(saved && savedName);
   const masked = `${"•".repeat(Math.max(0, saved.length - 4))}${saved.slice(-4)}`;
   const inputTone = showError
     ? "border-destructive/60 focus-within:ring-destructive/15"
@@ -489,9 +494,18 @@ function PayoutAccount() {
         ? profileQuery.data.payout_account
         : "";
     if (!account) return;
+    const holder =
+      typeof profileQuery.data?.payout_account_name === "string"
+        ? profileQuery.data.payout_account_name
+        : "";
     actions.setPayoutAccount(account);
+    actions.setPayoutAccountName(holder);
     setValue(account);
-  }, [profileQuery.data?.payout_account]);
+    setName(holder);
+  }, [
+    profileQuery.data?.payout_account,
+    profileQuery.data?.payout_account_name,
+  ]);
 
   const toggle = () => {
     setOpen((prev) => {
@@ -500,6 +514,7 @@ function PayoutAccount() {
         setEditing(false);
         setTouched(false);
         setValue(saved);
+        setName(savedName);
       }
       return next;
     });
@@ -507,11 +522,13 @@ function PayoutAccount() {
 
   const save = async () => {
     setTouched(true);
-    if (saving || !isValid) return;
+    if (saving || !isValid || !nameValid) return;
+    const holder = name.trim().replace(/\s+/g, " ");
     setSaving(true);
     try {
       const { error } = await supabase.rpc("set_payout_account", {
         p_account: value,
+        p_name: holder,
       });
       if (
         error &&
@@ -523,6 +540,7 @@ function PayoutAccount() {
         return;
       }
       actions.setPayoutAccount(value);
+      actions.setPayoutAccountName(holder);
       if (userId)
         void queryClient.invalidateQueries({
           queryKey: queryKeys.profile(userId),
@@ -530,14 +548,14 @@ function PayoutAccount() {
       setEditing(false);
       setTouched(false);
       toast.success("Bank account saved", {
-        description: "Your CBE account details are attached.",
+        description: `Payouts go to ${holder} · CBE ${value.slice(-4)}.`,
       });
     } finally {
       setSaving(false);
     }
   };
 
-  const showForm = !saved || editing;
+  const showForm = !complete || editing;
 
   return (
     <div>
@@ -553,14 +571,22 @@ function PayoutAccount() {
             Bank Account
           </span>
           <span className="block truncate text-xs text-muted-foreground">
-            {saved ? `CBE ${masked}` : "Attach your CBE payout account"}
+            {complete
+              ? `${savedName} · CBE ${masked}`
+              : saved
+                ? "Add the account holder name"
+                : "Attach your CBE payout account"}
           </span>
         </span>
-        {saved && (
+        {complete ? (
           <span className="flex shrink-0 items-center gap-1 rounded-full bg-tint-green px-2 py-0.5 text-[10px] font-bold text-success">
             <Check className="h-3 w-3" /> Saved
           </span>
-        )}
+        ) : saved ? (
+          <span className="flex shrink-0 items-center gap-1 rounded-full bg-tint-orange px-2 py-0.5 text-[10px] font-bold text-primary">
+            Name needed
+          </span>
+        ) : null}
         <ChevronRight
           className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200 ${
             open ? "rotate-90" : ""
@@ -586,12 +612,13 @@ function PayoutAccount() {
                     Withdrawals are sent to this account.
                   </p>
                 </div>
-                {saved && (
+                {complete && (
                   <button
                     type="button"
                     onClick={() => {
                       setEditing(false);
                       setValue(saved);
+                      setName(savedName);
                       setTouched(false);
                     }}
                     className="shrink-0 text-xs font-bold text-muted-foreground transition-colors hover:text-primary"
@@ -667,9 +694,50 @@ function PayoutAccount() {
                 </span>
               </div>
 
+              <label className="mt-4 block">
+                <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+                  Account holder name
+                </span>
+                <span
+                  className={`flex items-center gap-2 rounded-2xl border bg-card px-3 transition-all duration-200 focus-within:ring-2 ${
+                    showNameError
+                      ? "border-destructive/60 focus-within:ring-destructive/15"
+                      : nameValid
+                        ? "border-success/60 focus-within:ring-success/15"
+                        : "border-border focus-within:border-accent focus-within:ring-accent/15"
+                  }`}
+                >
+                  <UserRound className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  <input
+                    autoComplete="name"
+                    maxLength={80}
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    onBlur={() => setTouched(true)}
+                    placeholder="Full name on the bank account"
+                    aria-invalid={showNameError}
+                    className="min-w-0 flex-1 bg-transparent py-3.5 text-sm font-bold outline-none placeholder:font-normal placeholder:text-muted-foreground/70"
+                  />
+                  {nameValid && (
+                    <Check
+                      className="h-4 w-4 shrink-0 text-success"
+                      strokeWidth={3}
+                    />
+                  )}
+                </span>
+                <span
+                  className={`mt-1.5 block text-[11px] leading-4 ${
+                    showNameError ? "text-destructive" : "text-muted-foreground"
+                  }`}
+                >
+                  Must match the name on your CBE account. The admin checks it
+                  before paying out.
+                </span>
+              </label>
+
               <button
                 type="submit"
-                disabled={!isValid || saving}
+                disabled={!isValid || !nameValid || saving}
                 className={`press mt-3 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl text-sm font-extrabold transition-all duration-200 ${
                   isValid && !saving
                     ? "bg-accent text-accent-foreground shadow-[0_14px_28px_-16px_rgba(255,148,24,0.9)] hover:bg-accent/90"
@@ -680,7 +748,7 @@ function PayoutAccount() {
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" /> Saving...
                   </>
-                ) : saved ? (
+                ) : complete ? (
                   "Update Bank Account"
                 ) : (
                   "Save Bank Account"
@@ -697,7 +765,10 @@ function PayoutAccount() {
                   <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
                     Saved CBE account
                   </p>
-                  <p className="mt-0.5 truncate font-mono text-sm font-bold tracking-[0.14em] text-primary">
+                  <p className="mt-0.5 truncate text-sm font-bold text-primary">
+                    {savedName || "No holder name yet"}
+                  </p>
+                  <p className="mt-0.5 truncate font-mono text-xs font-bold tracking-[0.14em] text-muted-foreground">
                     {masked}
                   </p>
                 </div>
@@ -710,6 +781,7 @@ function PayoutAccount() {
                 onClick={() => {
                   setEditing(true);
                   setValue(saved);
+                  setName(savedName);
                   setTouched(false);
                 }}
                 className="press flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl border border-border bg-card text-sm font-bold text-primary transition-colors hover:border-accent hover:bg-tint-orange/40"

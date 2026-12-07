@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { ArrowUpRight, Check, LockKeyhole } from "lucide-react";
@@ -18,12 +18,15 @@ export function MoneyForm({
   kind,
   max,
   payoutAccount,
+  payoutAccountName,
   minimumWithdrawal = rewardRules.minimumWithdrawal,
   embedded = false,
 }: {
   kind: "Recharge" | "Withdraw";
   max?: number;
   payoutAccount?: string;
+  /** Name printed on the payout bank account; the admin compares it. */
+  payoutAccountName?: string;
   minimumWithdrawal?: number;
   /** Render inside an existing card instead of creating its own surface. */
   embedded?: boolean;
@@ -32,33 +35,48 @@ export function MoneyForm({
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState("CBE");
   const [account, setAccount] = useState(payoutAccount ?? "");
+  const [accountName, setAccountName] = useState(payoutAccountName ?? "");
   const [withdrawPassword, setWithdrawPassword] = useState("");
   const security = useWithdrawalSecurityStatus();
   const needsPassword =
     kind === "Withdraw" && security.data?.hasPassword === true;
+
+  // Keep the field in sync when the profile loads the saved name.
+  useEffect(() => {
+    if (payoutAccountName) setAccountName(payoutAccountName);
+  }, [payoutAccountName]);
 
   const saveAccount = async () => {
     if (!/^\d{13}$/.test(account)) {
       toast.error("Enter a valid 13-digit CBE account number");
       return;
     }
+    const holder = accountName.trim().replace(/\s+/g, " ");
+    if (holder.length < 2 || /\d/.test(holder)) {
+      toast.error("Enter the account holder name", {
+        description: "Use the full name printed on your CBE bank account.",
+      });
+      return;
+    }
     // Persist to the profile so the account survives reloads and is available
     // when the admin processes the withdrawal.
     const { error } = await supabase.rpc("set_payout_account", {
       p_account: account,
+      p_name: holder,
     });
     if (error) {
       const detail = /could not find the function|does not exist/i.test(
         error.message,
       )
-        ? "Run REQUEST_WITHDRAWAL.sql in Supabase to enable saved accounts."
+        ? "Run WITHDRAWAL_ELIGIBILITY.sql in Supabase to enable saved accounts."
         : error.message;
       toast.error("Could not save bank account", { description: detail });
       return;
     }
     actions.setPayoutAccount(account);
+    actions.setPayoutAccountName(holder);
     toast.success("Bank account saved", {
-      description: "Your CBE account details are attached.",
+      description: `Payouts go to ${holder} · CBE ${account.slice(-4)}.`,
     });
   };
   const n = Number(amount);
@@ -102,6 +120,13 @@ export function MoneyForm({
     if (isWithdraw) {
       if (!payoutAccount) {
         toast.error("Save your CBE account before withdrawing");
+        return;
+      }
+      if (!payoutAccountName) {
+        toast.error("Add the account holder name", {
+          description:
+            "The admin must verify the name on your bank account before paying out.",
+        });
         return;
       }
       if (needsPassword && !withdrawPassword) {
@@ -366,10 +391,11 @@ export function MoneyForm({
         <div className="rounded-2xl border border-accent/40 bg-tint-orange p-3.5">
           <p className="text-sm font-bold text-primary">Add your CBE account</p>
           <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
-            Required before you can request a payout.
+            Required before you can request a payout. Use the name printed on
+            the account.
           </p>
-          <div className="mt-3 flex gap-2">
-            <div className="relative min-w-0 flex-1">
+          <div className="mt-3 space-y-2">
+            <div className="relative">
               <img
                 src={cbeLogo}
                 alt=""
@@ -385,10 +411,18 @@ export function MoneyForm({
                 className="w-full rounded-xl border border-border bg-card py-3 pl-10 pr-3 text-sm font-bold outline-none focus:border-accent"
               />
             </div>
+            <input
+              value={accountName}
+              onChange={(e) => setAccountName(e.target.value)}
+              placeholder="Account holder name"
+              autoComplete="name"
+              maxLength={80}
+              className="w-full rounded-xl border border-border bg-card px-3 py-3 text-sm font-bold outline-none focus:border-accent"
+            />
             <button
               type="button"
               onClick={saveAccount}
-              className="press shrink-0 rounded-xl bg-primary px-4 text-sm font-bold text-primary-foreground transition-colors hover:bg-primary/90"
+              className="press w-full rounded-xl bg-primary px-4 py-3 text-sm font-bold text-primary-foreground transition-colors hover:bg-primary/90"
             >
               Save
             </button>
@@ -406,6 +440,9 @@ export function MoneyForm({
               Payout account · {method}
             </p>
             <p className="truncate text-sm font-extrabold text-primary">
+              {payoutAccountName || "Holder name missing"}
+            </p>
+            <p className="truncate text-xs font-semibold text-muted-foreground">
               CBE {maskAccount(payoutAccount)}
             </p>
           </div>

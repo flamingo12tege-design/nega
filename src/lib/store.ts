@@ -62,6 +62,7 @@ type State = {
   walletBalance: number;
   claims: DailyClaim[];
   payoutAccount: string;
+  payoutAccountName: string;
   referral: ReferralSettings;
   team: TeamMember[];
   adminUsers: AdminUser[];
@@ -78,6 +79,7 @@ let state: State = {
   walletBalance: 0,
   claims: [],
   payoutAccount: "",
+  payoutAccountName: "",
   referral: {
     ...referralRules,
     dailyCommissionPercentByLevel: [
@@ -423,6 +425,9 @@ export const actions = {
   /** Saved once in Profile; every withdrawal reuses it. */
   setPayoutAccount: (account: string) =>
     set((s) => ({ ...s, payoutAccount: account })),
+  /** Name printed on the payout account; the admin compares it before paying. */
+  setPayoutAccountName: (name: string) =>
+    set((s) => ({ ...s, payoutAccountName: name })),
   setLoggedIn: (v: boolean) => set((s) => ({ ...s, loggedIn: v })),
   setPackages: (packages: Appliance[]) =>
     set((s) => ({

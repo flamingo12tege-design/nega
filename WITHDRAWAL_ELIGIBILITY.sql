@@ -25,6 +25,73 @@
 -- Reset to the session owner (session_user = postgres) so DDL is allowed.
 reset role;
 
+-- ---------------------------------------------------------------------------
+-- Payout account holder name
+-- The admin must see WHO owns the payout account and compare it with the saved
+-- profile before approving a withdrawal. The name is captured with the account
+-- number in one call so the two can never drift apart.
+-- ---------------------------------------------------------------------------
+alter table public.profiles
+  add column if not exists payout_account text;
+
+alter table public.profiles
+  add column if not exists payout_account_name text;
+
+-- Drop the old single-argument version so PostgREST never reports
+-- "function is not unique" for set_payout_account.
+drop function if exists public.set_payout_account(text);
+
+create or replace function public.set_payout_account(
+  p_account text,
+  p_name text default null
+)
+returns text
+language plpgsql
+security definer
+set search_path = public
+as $acct$
+declare
+  v_user_id uuid := auth.uid();
+  v_account text := btrim(coalesce(p_account, ''));
+  v_name text := regexp_replace(btrim(coalesce(p_name, '')), '\s+', ' ', 'g');
+  v_existing_name text;
+begin
+  if v_user_id is null then
+    raise exception 'Authentication required';
+  end if;
+  if v_account !~ '^[0-9]{13}$' then
+    raise exception 'Enter a valid 13-digit CBE account number';
+  end if;
+
+  select nullif(btrim(coalesce(payout_account_name, '')), '')
+  into v_existing_name
+  from public.profiles
+  where id = v_user_id;
+
+  -- Older clients send only the number; keep an already saved name.
+  if v_name = '' then
+    v_name := coalesce(v_existing_name, '');
+  end if;
+
+  if length(v_name) < 2 or length(v_name) > 80 then
+    raise exception 'Enter the full account holder name as printed on the bank account';
+  end if;
+  if v_name ~ '[0-9]' then
+    raise exception 'The account holder name cannot contain numbers';
+  end if;
+
+  update public.profiles
+  set payout_account = v_account,
+      payout_account_name = v_name
+  where id = v_user_id;
+
+  return v_account;
+end;
+$acct$;
+
+revoke all on function public.set_payout_account(text, text) from public;
+grant execute on function public.set_payout_account(text, text) to authenticated;
+
 create table if not exists public.platform_settings (
   key text primary key,
   value text not null,
@@ -305,6 +372,9 @@ declare
   v_saved_account text := nullif(btrim(coalesce((
     select payout_account from public.profiles where id = auth.uid()
   ), '')), '');
+  v_saved_name text := nullif(btrim(coalesce((
+    select payout_account_name from public.profiles where id = auth.uid()
+  ), '')), '');
   v_method text := coalesce(nullif(btrim(p_method), ''), 'CBE');
   v_password text := btrim(coalesce(p_password, ''));
   v_earned numeric;
@@ -466,6 +536,12 @@ begin
     raise exception 'Enter a valid 13-digit CBE account number';
   end if;
 
+  -- The account holder name is required so the admin can compare it with the
+  -- member's profile before releasing money.
+  if v_saved_name is null then
+    raise exception 'Add the account holder name for your bank account before withdrawing';
+  end if;
+
   -- Optional withdrawal security password (table may not exist yet).
   if to_regclass('public.withdrawal_security') is not null then
     v_hash := (
@@ -490,7 +566,7 @@ begin
     -v_amount,
     'withdrawal',
     'pending',
-    format('CBE withdrawal to %s via %s · Fee ETB %s · Payout ETB %s', v_account, v_method, v_fee, v_net)
+    format('CBE withdrawal to %s (%s) via %s · Fee ETB %s · Payout ETB %s', v_account, v_saved_name, v_method, v_fee, v_net)
   )
   returning id into v_id;
 
@@ -503,7 +579,9 @@ grant execute on function public.request_withdrawal(numeric, text, text, text) t
 
 -- Admin queue: only pending withdrawals that still pass the rules. Invalid
 -- legacy rows stay hidden here; run REJECT_INVALID_WITHDRAWALS.sql to clear
--- them from the table as well.
+-- them from the table as well. Dropped first because the OUT columns changed.
+drop function if exists public.get_admin_pending_withdrawals();
+
 create or replace function public.get_admin_pending_withdrawals()
 returns table (
   id uuid,
@@ -514,6 +592,7 @@ returns table (
   member_id text,
   phone text,
   payout_account text,
+  payout_account_name text,
   joined_at timestamptz
 )
 language plpgsql
@@ -535,6 +614,7 @@ begin
     p.member_id,
     p.phone,
     p.payout_account,
+    p.payout_account_name,
     p.created_at
   from public.wallet_ledger wl
   join public.profiles p on p.id = wl.user_id

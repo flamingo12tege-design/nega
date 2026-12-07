@@ -46,21 +46,38 @@ export type ProfileRow = {
   wallet_balance: number | null;
   referral_code: string | null;
   payout_account: string | null;
+  /** Name printed on the payout bank account. */
+  payout_account_name: string | null;
   created_at: string | null;
 };
+
+const PROFILE_COLUMNS =
+  "id,member_id,phone,role,wallet_balance,referral_code,payout_account,payout_account_name,created_at";
+const PROFILE_COLUMNS_LEGACY =
+  "id,member_id,phone,role,wallet_balance,referral_code,payout_account,created_at";
 
 export function useProfile(userId: string | null) {
   return useQuery({
     queryKey: queryKeys.profile(userId ?? "anon"),
     enabled: Boolean(userId),
     queryFn: async () => {
-      const { data } = await supabase
-        .from("profiles")
-        .select(
-          "id,member_id,phone,role,wallet_balance,referral_code,payout_account,created_at",
-        )
-        .eq("id", userId!)
-        .maybeSingle();
+      const select = async (columns: string) =>
+        supabase
+          .from("profiles")
+          .select(columns)
+          .eq("id", userId!)
+          .maybeSingle();
+
+      const first = await select(PROFILE_COLUMNS);
+      let data = first.data;
+
+      // Until WITHDRAWAL_ELIGIBILITY.sql adds payout_account_name, keep the
+      // profile loading instead of failing the whole app.
+      if (first.error && /payout_account_name/i.test(first.error.message)) {
+        const fallback = await select(PROFILE_COLUMNS_LEGACY);
+        data = fallback.data;
+      }
+
       return (data ?? null) as ProfileRow | null;
     },
     staleTime: 30_000,

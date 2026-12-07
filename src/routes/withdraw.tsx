@@ -234,6 +234,7 @@ function Page() {
   const profileQuery = useProfile(userId);
   const wallet = useSupabaseWallet();
   const payoutAccount = useStore((s) => s.payoutAccount);
+  const payoutAccountName = useStore((s) => s.payoutAccountName);
   const [eligibility, setEligibility] = useState<Eligibility | null>(null);
   const ledgerRef = useRef(wallet.ledger);
 
@@ -246,8 +247,16 @@ function Page() {
       typeof profileQuery.data?.payout_account === "string"
         ? profileQuery.data.payout_account
         : "";
+    const holder =
+      typeof profileQuery.data?.payout_account_name === "string"
+        ? profileQuery.data.payout_account_name
+        : "";
     actions.setPayoutAccount(account);
-  }, [profileQuery.data?.payout_account]);
+    actions.setPayoutAccountName(holder);
+  }, [
+    profileQuery.data?.payout_account,
+    profileQuery.data?.payout_account_name,
+  ]);
 
   // Load withdrawal eligibility. Wallet totals change often; use scalar keys
   // so a ledger refetch does not re-run this RPC on every render.
@@ -601,6 +610,7 @@ function Page() {
                 max={available}
                 minimumWithdrawal={minAmount}
                 payoutAccount={payoutAccount}
+                payoutAccountName={payoutAccountName}
                 embedded
               />
             </section>

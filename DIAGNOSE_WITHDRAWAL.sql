@@ -265,3 +265,35 @@ cross join target t
 where t.phone is not null
   and p.phone = t.phone
 order by p.created_at;
+
+-- 5) Payout account holder names. Members with a bank account but no holder
+--    name cannot withdraw until they save it, and the admin cannot verify it.
+select
+  p.member_id,
+  p.phone,
+  p.payout_account,
+  p.payout_account_name,
+  p.created_at
+from public.profiles p
+where coalesce(btrim(p.payout_account), '') <> ''
+  and coalesce(btrim(p.payout_account_name), '') = ''
+order by p.created_at desc
+limit 500;
+
+-- 6) Pending withdrawals created before the holder name was stored in the
+--    request text. The admin queue shows "Not in request" for these and falls
+--    back to the name saved on the profile.
+select
+  wl.id,
+  p.member_id,
+  p.phone,
+  wl.amount,
+  wl.description,
+  wl.created_at
+from public.wallet_ledger wl
+join public.profiles p on p.id = wl.user_id
+where wl.type = 'withdrawal'
+  and wl.status = 'pending'
+  and position('(' in coalesce(wl.description, '')) = 0
+order by wl.created_at desc
+limit 500;
