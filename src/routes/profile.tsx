@@ -32,7 +32,16 @@ import {
   useWithdrawalPasswordStatus,
 } from "@/components/cas/SecuritySettings";
 import { useQueryClient } from "@tanstack/react-query";
-import { queryKeys, useProfile, useSessionUser } from "@/lib/queries";
+import {
+  queryKeys,
+  usePlatformSettings,
+  useProfile,
+  useSessionUser,
+} from "@/lib/queries";
+import {
+  payoutNameRequired,
+  payoutNameRequiredFromLabel,
+} from "@/lib/payout-name";
 import {
   Dialog,
   DialogContent,
@@ -468,6 +477,9 @@ function PayoutAccount() {
   const profileQuery = useProfile(userId);
   const saved = useStore((s) => s.payoutAccount);
   const savedName = useStore((s) => s.payoutAccountName);
+  const settings = usePlatformSettings(["payout_name_required_from"]);
+  const nameRequiredFrom = settings.data?.["payout_name_required_from"] ?? null;
+  const nameRequired = payoutNameRequired(nameRequiredFrom);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(saved);
@@ -477,8 +489,10 @@ function PayoutAccount() {
 
   const isValid = /^\d{13}$/.test(value);
   const nameValid = name.trim().length >= 2 && !/\d/.test(name);
+  // Before the cutoff the number alone is enough; the name can wait.
+  const nameOk = nameValid || (!nameRequired && name.trim() === "");
   const showError = touched && !isValid;
-  const showNameError = touched && !nameValid;
+  const showNameError = touched && !nameOk;
   const complete = Boolean(saved && savedName);
   const masked = `${"•".repeat(Math.max(0, saved.length - 4))}${saved.slice(-4)}`;
   const inputTone = showError
@@ -522,7 +536,7 @@ function PayoutAccount() {
 
   const save = async () => {
     setTouched(true);
-    if (saving || !isValid || !nameValid) return;
+    if (saving || !isValid || !nameOk) return;
     const holder = name.trim().replace(/\s+/g, " ");
     setSaving(true);
     try {
@@ -540,7 +554,7 @@ function PayoutAccount() {
         return;
       }
       actions.setPayoutAccount(value);
-      actions.setPayoutAccountName(holder);
+      if (holder) actions.setPayoutAccountName(holder);
       if (userId)
         void queryClient.invalidateQueries({
           queryKey: queryKeys.profile(userId),
@@ -548,7 +562,9 @@ function PayoutAccount() {
       setEditing(false);
       setTouched(false);
       toast.success("Bank account saved", {
-        description: `Payouts go to ${holder} · CBE ${value.slice(-4)}.`,
+        description: holder
+          ? `Payouts go to ${holder} · CBE ${value.slice(-4)}.`
+          : `Payouts go to CBE ${value.slice(-4)}. Add the holder name before ${payoutNameRequiredFromLabel(nameRequiredFrom)}.`,
       });
     } finally {
       setSaving(false);
@@ -574,7 +590,9 @@ function PayoutAccount() {
             {complete
               ? `${savedName} · CBE ${masked}`
               : saved
-                ? "Add the account holder name"
+                ? nameRequired
+                  ? "Add the account holder name"
+                  : `Add the holder name by ${payoutNameRequiredFromLabel(nameRequiredFrom)}`
                 : "Attach your CBE payout account"}
           </span>
         </span>
@@ -732,14 +750,16 @@ function PayoutAccount() {
                 >
                   Must match the name on your CBE account. The admin checks it
                   before paying out.
+                  {!nameRequired &&
+                    ` Required from ${payoutNameRequiredFromLabel(nameRequiredFrom)} — you can save the number now and add the name later.`}
                 </span>
               </label>
 
               <button
                 type="submit"
-                disabled={!isValid || !nameValid || saving}
+                disabled={!isValid || !nameOk || saving}
                 className={`press mt-3 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl text-sm font-extrabold transition-all duration-200 ${
-                  isValid && !saving
+                  isValid && nameOk && !saving
                     ? "bg-accent text-accent-foreground shadow-[0_14px_28px_-16px_rgba(255,148,24,0.9)] hover:bg-accent/90"
                     : "cursor-not-allowed bg-secondary text-muted-foreground"
                 }`}

@@ -7,6 +7,7 @@ import depositWallet from "@/assets/deposit-wallet.webp";
 import withdrawWallet from "@/assets/withdraw-wallet.webp";
 import { etb, maskAccount } from "@/lib/format";
 import { rewardRules } from "@/lib/mock-data";
+import { payoutNameRequiredFromLabel } from "@/lib/payout-name";
 import { actions, minimumRechargeAmount, useStore } from "@/lib/store";
 import { supabase } from "@/lib/supabase";
 import { saveWithdrawalReceipt } from "@/lib/withdrawal-receipt";
@@ -20,6 +21,8 @@ export function MoneyForm({
   payoutAccount,
   payoutAccountName,
   minimumWithdrawal = rewardRules.minimumWithdrawal,
+  nameRequired = false,
+  nameRequiredFrom,
   embedded = false,
 }: {
   kind: "Recharge" | "Withdraw";
@@ -28,6 +31,10 @@ export function MoneyForm({
   /** Name printed on the payout bank account; the admin compares it. */
   payoutAccountName?: string;
   minimumWithdrawal?: number;
+  /** The holder name is only mandatory from the configured date on. */
+  nameRequired?: boolean;
+  /** Raw `payout_name_required_from` value, used for the hint text. */
+  nameRequiredFrom?: string | null;
   /** Render inside an existing card instead of creating its own surface. */
   embedded?: boolean;
 }) {
@@ -52,7 +59,16 @@ export function MoneyForm({
       return;
     }
     const holder = accountName.trim().replace(/\s+/g, " ");
-    if (holder.length < 2 || /\d/.test(holder)) {
+    const holderInvalid = holder.length < 2 || /\d/.test(holder);
+    // Before the cutoff the account number alone is enough; from it on the name
+    // must be saved so the admin can verify the payout owner.
+    if (holder !== "" && holderInvalid) {
+      toast.error("Enter the account holder name", {
+        description: "Use the full name printed on your CBE bank account.",
+      });
+      return;
+    }
+    if (nameRequired && holder === "") {
       toast.error("Enter the account holder name", {
         description: "Use the full name printed on your CBE bank account.",
       });
@@ -74,9 +90,11 @@ export function MoneyForm({
       return;
     }
     actions.setPayoutAccount(account);
-    actions.setPayoutAccountName(holder);
+    if (holder) actions.setPayoutAccountName(holder);
     toast.success("Bank account saved", {
-      description: `Payouts go to ${holder} · CBE ${account.slice(-4)}.`,
+      description: holder
+        ? `Payouts go to ${holder} · CBE ${account.slice(-4)}.`
+        : `Payouts go to CBE ${account.slice(-4)}. Add the holder name before ${payoutNameRequiredFromLabel(nameRequiredFrom)}.`,
     });
   };
   const n = Number(amount);
@@ -122,7 +140,7 @@ export function MoneyForm({
         toast.error("Save your CBE account before withdrawing");
         return;
       }
-      if (!payoutAccountName) {
+      if (nameRequired && !payoutAccountName) {
         toast.error("Add the account holder name", {
           description:
             "The admin must verify the name on your bank account before paying out.",
@@ -391,8 +409,9 @@ export function MoneyForm({
         <div className="rounded-2xl border border-accent/40 bg-tint-orange p-3.5">
           <p className="text-sm font-bold text-primary">Add your CBE account</p>
           <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
-            Required before you can request a payout. Use the name printed on
-            the account.
+            {nameRequired
+              ? "Required before you can request a payout. Use the name printed on the account."
+              : `Required before you can request a payout. The account holder name is needed from ${payoutNameRequiredFromLabel(nameRequiredFrom)}.`}
           </p>
           <div className="mt-3 space-y-2">
             <div className="relative">
@@ -414,11 +433,21 @@ export function MoneyForm({
             <input
               value={accountName}
               onChange={(e) => setAccountName(e.target.value)}
-              placeholder="Account holder name"
+              placeholder={
+                nameRequired
+                  ? "Account holder name"
+                  : "Account holder name (optional for now)"
+              }
               autoComplete="name"
               maxLength={80}
               className="w-full rounded-xl border border-border bg-card px-3 py-3 text-sm font-bold outline-none focus:border-accent"
             />
+            {!nameRequired && (
+              <p className="px-1 text-[11px] leading-4 text-muted-foreground">
+                You can withdraw with the account number alone until{" "}
+                {payoutNameRequiredFromLabel(nameRequiredFrom)}.
+              </p>
+            )}
             <button
               type="button"
               onClick={saveAccount}
@@ -440,11 +469,19 @@ export function MoneyForm({
               Payout account · {method}
             </p>
             <p className="truncate text-sm font-extrabold text-primary">
-              {payoutAccountName || "Holder name missing"}
+              {payoutAccountName ||
+                (nameRequired
+                  ? "Holder name missing"
+                  : "Holder name not added yet")}
             </p>
             <p className="truncate text-xs font-semibold text-muted-foreground">
               CBE {maskAccount(payoutAccount)}
             </p>
+            {!payoutAccountName && !nameRequired && (
+              <p className="mt-1 text-[11px] font-semibold text-primary">
+                Required from {payoutNameRequiredFromLabel(nameRequiredFrom)}
+              </p>
+            )}
           </div>
           <Link
             to="/profile"

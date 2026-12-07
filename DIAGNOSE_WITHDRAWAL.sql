@@ -266,14 +266,20 @@ where t.phone is not null
   and p.phone = t.phone
 order by p.created_at;
 
--- 5) Payout account holder names. Members with a bank account but no holder
---    name cannot withdraw until they save it, and the admin cannot verify it.
+-- 5) Payout account holder names. From payout_name_required_from (default
+--    2026-12-08, EAT) these members cannot withdraw until they save the name,
+--    and the admin cannot verify it. Before that date they can still withdraw.
 select
   p.member_id,
   p.phone,
   p.payout_account,
   p.payout_account_name,
-  p.created_at
+  p.created_at,
+  (now() at time zone 'Africa/Addis_Ababa')::date >= coalesce((
+    select nullif(value, '')::date
+    from public.platform_settings
+    where key = 'payout_name_required_from'
+  ), 'infinity'::date) as name_now_required
 from public.profiles p
 where coalesce(btrim(p.payout_account), '') <> ''
   and coalesce(btrim(p.payout_account_name), '') = ''

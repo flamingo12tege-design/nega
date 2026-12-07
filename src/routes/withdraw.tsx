@@ -18,7 +18,8 @@ import { MoneyForm } from "@/components/cas/MoneyForm";
 import { WithdrawIcon } from "@/components/cas/MoneyIcons";
 import { useSupabaseWallet } from "@/lib/use-supabase-wallet";
 import { supabase } from "@/lib/supabase";
-import { useProfile, useSessionUser } from "@/lib/queries";
+import { useProfile, usePlatformSettings, useSessionUser } from "@/lib/queries";
+import { payoutNameRequired } from "@/lib/payout-name";
 
 export const Route = createFileRoute("/withdraw")({
   head: () => ({
@@ -235,6 +236,9 @@ function Page() {
   const wallet = useSupabaseWallet();
   const payoutAccount = useStore((s) => s.payoutAccount);
   const payoutAccountName = useStore((s) => s.payoutAccountName);
+  const settings = usePlatformSettings(["payout_name_required_from"]);
+  const nameRequiredFrom = settings.data?.["payout_name_required_from"] ?? null;
+  const nameRequired = payoutNameRequired(nameRequiredFrom);
   const [eligibility, setEligibility] = useState<Eligibility | null>(null);
   const ledgerRef = useRef(wallet.ledger);
 
@@ -611,6 +615,8 @@ function Page() {
                 minimumWithdrawal={minAmount}
                 payoutAccount={payoutAccount}
                 payoutAccountName={payoutAccountName}
+                nameRequired={nameRequired}
+                nameRequiredFrom={nameRequiredFrom}
                 embedded
               />
             </section>

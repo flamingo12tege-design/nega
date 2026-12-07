@@ -55,16 +55,21 @@ begin
     v_name := coalesce(v_existing_name, '');
   end if;
 
-  if length(v_name) < 2 or length(v_name) > 80 then
-    raise exception 'Enter the full account holder name as printed on the bank account';
-  end if;
-  if v_name ~ '[0-9]' then
-    raise exception 'The account holder name cannot contain numbers';
+  -- The name is optional while payout_name_required_from has not passed;
+  -- request_withdrawal() enforces it from that date on. A supplied name must
+  -- still look like a real holder name.
+  if v_name <> '' then
+    if length(v_name) < 2 or length(v_name) > 80 then
+      raise exception 'Enter the full account holder name as printed on the bank account';
+    end if;
+    if v_name ~ '[0-9]' then
+      raise exception 'The account holder name cannot contain numbers';
+    end if;
   end if;
 
   update public.profiles
   set payout_account = v_account,
-      payout_account_name = v_name
+      payout_account_name = nullif(v_name, '')
   where id = v_user_id;
 
   return v_account;

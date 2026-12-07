@@ -20,6 +20,11 @@
 -- Direct client INSERTs into wallet_ledger for withdrawals are blocked: every
 -- request must go through request_withdrawal(), so the eligibility checks
 -- below cannot be bypassed.
+--
+-- Payout account: the 13-digit CBE number is always required. The account
+-- holder name becomes mandatory from payout_name_required_from (default
+-- 2026-12-08, EAT) so members who already saved a number are not blocked
+-- before then.
 
 -- Supabase SQL Editor may be impersonating "authenticated".
 -- Reset to the session owner (session_user = postgres) so DDL is allowed.
@@ -73,16 +78,21 @@ begin
     v_name := coalesce(v_existing_name, '');
   end if;
 
-  if length(v_name) < 2 or length(v_name) > 80 then
-    raise exception 'Enter the full account holder name as printed on the bank account';
-  end if;
-  if v_name ~ '[0-9]' then
-    raise exception 'The account holder name cannot contain numbers';
+  -- The name is optional while payout_name_required_from has not passed;
+  -- request_withdrawal() enforces it from that date on. A supplied name must
+  -- still look like a real holder name.
+  if v_name <> '' then
+    if length(v_name) < 2 or length(v_name) > 80 then
+      raise exception 'Enter the full account holder name as printed on the bank account';
+    end if;
+    if v_name ~ '[0-9]' then
+      raise exception 'The account holder name cannot contain numbers';
+    end if;
   end if;
 
   update public.profiles
   set payout_account = v_account,
-      payout_account_name = v_name
+      payout_account_name = nullif(v_name, '')
   where id = v_user_id;
 
   return v_account;
@@ -111,6 +121,17 @@ insert into public.platform_settings (key, value)
 values
   ('withdrawal_fixed_amounts', '200,300,500,1000,1500,3000,5000,10000,20000,30000'),
   ('withdrawal_fee_percent', '10')
+on conflict (key) do nothing;
+
+-- The account holder name only becomes mandatory from this EAT date. Before it,
+-- members who already saved an account number can still withdraw; from it on,
+-- request_withdrawal() refuses a request without a name. Set once: re-running
+-- this file never moves the date. Change the value deliberately with
+--   update public.platform_settings
+--   set value = 'YYYY-MM-DD', updated_at = now()
+--   where key = 'payout_name_required_from';
+insert into public.platform_settings (key, value)
+values ('payout_name_required_from', '2026-12-08')
 on conflict (key) do nothing;
 
 -- One-time grandfather cutoff. Members whose package was already approved
@@ -400,6 +421,13 @@ declare
   v_now timestamp := (now() at time zone 'Africa/Addis_Ababa');
   v_dow integer := extract(isodow from v_now)::integer; -- 1=Mon ... 7=Sun
   v_hour integer := extract(hour from v_now)::integer;
+  -- The holder name is only enforced from this date; before it the account
+  -- number alone is enough so existing members are not blocked overnight.
+  v_name_required_from date := coalesce((
+    select nullif(value, '')::date
+    from public.platform_settings
+    where key = 'payout_name_required_from'
+  ), 'infinity'::date);
 begin
   if v_user_id is null then
     raise exception 'Authentication required';
@@ -536,9 +564,9 @@ begin
     raise exception 'Enter a valid 13-digit CBE account number';
   end if;
 
-  -- The account holder name is required so the admin can compare it with the
-  -- member's profile before releasing money.
-  if v_saved_name is null then
+  -- The account holder name is required from payout_name_required_from so the
+  -- admin can compare it with the member's profile before releasing money.
+  if v_saved_name is null and v_now::date >= v_name_required_from then
     raise exception 'Add the account holder name for your bank account before withdrawing';
   end if;
 
@@ -566,7 +594,16 @@ begin
     -v_amount,
     'withdrawal',
     'pending',
-    format('CBE withdrawal to %s (%s) via %s · Fee ETB %s · Payout ETB %s', v_account, v_saved_name, v_method, v_fee, v_net)
+    format(
+      'CBE withdrawal to %s%s via %s · Fee ETB %s · Payout ETB %s',
+      v_account,
+      -- Only stamp the name when one is on file, so a grace-period request
+      -- does not carry a fake holder name into the admin queue.
+      case when v_saved_name is null then '' else format(' (%s)', v_saved_name) end,
+      v_method,
+      v_fee,
+      v_net
+    )
   )
   returning id into v_id;
 
@@ -593,16 +630,28 @@ returns table (
   phone text,
   payout_account text,
   payout_account_name text,
-  joined_at timestamptz
+  joined_at timestamptz,
+  -- True once payout_name_required_from has passed, so the admin knows whether
+  -- a missing holder name must block approval or is still in the grace period.
+  name_required boolean
 )
 language plpgsql
 security definer
 set search_path = public
 as $adminwd$
+declare
+  v_name_required boolean;
 begin
   if not public.is_admin() then
     raise exception 'Admin access required';
   end if;
+
+  v_name_required :=
+    (now() at time zone 'Africa/Addis_Ababa')::date >= coalesce((
+      select nullif(value, '')::date
+      from public.platform_settings
+      where key = 'payout_name_required_from'
+    ), 'infinity'::date);
 
   return query
   select
@@ -615,7 +664,8 @@ begin
     p.phone,
     p.payout_account,
     p.payout_account_name,
-    p.created_at
+    p.created_at,
+    v_name_required
   from public.wallet_ledger wl
   join public.profiles p on p.id = wl.user_id
   where wl.type = 'withdrawal'

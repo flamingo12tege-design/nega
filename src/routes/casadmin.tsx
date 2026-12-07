@@ -684,6 +684,8 @@ function Page({
       payout_account: string | null;
       payout_account_name: string | null;
       joined_at: string | null;
+      /** Server verdict: is the holder name mandatory right now? */
+      name_required: boolean;
     }>
   >([]);
   const [depositHistory, setDepositHistory] = useState<
@@ -1085,6 +1087,9 @@ function Page({
             payout_account_name:
               (typed["payout_account_name"] as string | null) ?? null,
             joined_at: (typed["joined_at"] as string | null) ?? null,
+            // Older SQL without the column is treated as "name required", which
+            // is the pre-grace behaviour.
+            name_required: typed["name_required"] !== false,
           };
         }),
       );
@@ -1132,6 +1137,9 @@ function Page({
           payout_account: profile?.payout_account ?? null,
           payout_account_name: profile?.payout_account_name ?? null,
           joined_at: profile?.created_at ?? null,
+          // The fallback only runs before the RPC exists, so the cutoff setting
+          // is not available either: keep the strict pre-grace behaviour.
+          name_required: true,
         };
       }),
     );
@@ -3763,19 +3771,23 @@ function Page({
                             requestedName,
                             savedName,
                           );
-                          // Requests created before holder names were stored
-                          // have no snapshot. For those, the profile name is the
-                          // only record, so require it but do not compare.
-                          const nameOk = requestedName
-                            ? nameMatches
-                            : Boolean(savedName);
+                          // A saved name that differs from the one in the
+                          // request is always a red flag, even in the grace
+                          // period.
+                          const nameConflict = Boolean(
+                            requestedName && savedName && !nameMatches,
+                          );
+                          // A missing name only blocks approval once the
+                          // requirement date has passed (server verdict).
+                          const nameOk =
+                            !nameConflict &&
+                            (!row.name_required || Boolean(savedName));
                           const identityMissing = !row.member_id && !row.phone;
                           const canApprove = Boolean(
                             row.member_id &&
                             row.phone &&
                             requestedAccount &&
                             accountMatches &&
-                            savedName &&
                             nameOk,
                           );
                           const approveHint = identityMissing
@@ -3784,10 +3796,10 @@ function Page({
                               ? "Bank account is missing from the request or profile"
                               : !accountMatches
                                 ? "Requested account does not match the saved profile"
-                                : !savedName
-                                  ? "No account holder name saved on the profile"
+                                : nameConflict
+                                  ? "Requested account name does not match the saved profile"
                                   : !nameOk
-                                    ? "Requested account name does not match the saved profile"
+                                    ? "No account holder name saved on the profile"
                                     : "";
                           return (
                             <div
@@ -3899,15 +3911,17 @@ function Page({
                                 <p
                                   className={`mt-2 font-bold ${accountMatches && nameOk ? "text-success" : "text-destructive"}`}
                                 >
-                                  {!savedName
-                                    ? "No holder name on the profile — do not pay"
-                                    : !accountMatches
-                                      ? "Account number does not match the profile"
-                                      : !requestedName
-                                        ? "Holder name on profile (older request, no name stored in it)"
-                                        : nameMatches
-                                          ? "Account and holder name match the profile"
-                                          : "Holder name does not match the profile"}
+                                  {nameConflict
+                                    ? "Holder name does not match the profile"
+                                    : !savedName
+                                      ? row.name_required
+                                        ? "No holder name on the profile — do not pay"
+                                        : "No holder name yet (not required before the cutoff) — number matches, approve is allowed"
+                                      : !accountMatches
+                                        ? "Account number does not match the profile"
+                                        : !requestedName
+                                          ? "Holder name on profile (older request, no name stored in it)"
+                                          : "Account and holder name match the profile"}
                                 </p>
                               </div>
 
