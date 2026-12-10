@@ -37,6 +37,7 @@ declare
   v_payouts_today integer := 0;
   v_balance numeric;
   v_members integer;
+  v_new_members_today integer := 0;
 begin
   select lower(coalesce(role, '')) into v_role
   from public.profiles
@@ -110,6 +111,14 @@ begin
   from public.profiles
   where lower(coalesce(role, '')) = 'user';
 
+  -- New registrations today, counted on the EAT calendar day so the Overview
+  -- matches what members see.
+  select count(*)
+    into v_new_members_today
+  from public.profiles
+  where lower(coalesce(role, '')) = 'user'
+    and (created_at at time zone 'Africa/Addis_Ababa')::date = v_today;
+
   return jsonb_build_object(
     'deposited', v_deposited,
     'depositors', v_depositors,
@@ -122,7 +131,8 @@ begin
     'withdrawn_today', v_withdrawn_today,
     'payouts_today', v_payouts_today,
     'balance', v_balance,
-    'members', v_members
+    'members', v_members,
+    'new_members_today', v_new_members_today
   );
 end;
 $money$;

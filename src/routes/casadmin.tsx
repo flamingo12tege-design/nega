@@ -646,6 +646,7 @@ function Page({
     url: string;
   } | null>(null);
   const [activeOnly, setActiveOnly] = useState(false);
+  const [newTodayOnly, setNewTodayOnly] = useState(false);
   const [activePackageMap, setActivePackageMap] = useState<
     Record<string, string[]>
   >({});
@@ -662,6 +663,8 @@ function Page({
     depositsToday: number | null;
     withdrawnToday: number | null;
     payoutsToday: number | null;
+    /** Members who registered today (EAT); null until known. */
+    newMembersToday: number | null;
   }>({
     deposited: 0,
     withdrawn: 0,
@@ -673,6 +676,7 @@ function Page({
     depositsToday: null,
     withdrawnToday: null,
     payoutsToday: null,
+    newMembersToday: null,
   });
   const [activePackages, setActivePackages] = useState(0);
   const [pendingWithdrawals, setPendingWithdrawals] = useState<
@@ -1366,6 +1370,7 @@ function Page({
     setSelectedUserId(null);
     setMoreOpen(false);
     setActiveOnly(false);
+    setNewTodayOnly(false);
     // Land on the queue that actually needs attention instead of making the
     // admin hunt through every ledger sub-tab.
     if (nextTab === "transactions") {
@@ -1423,13 +1428,24 @@ function Page({
     },
   ];
   const previewTotal = preview.reduce((sum, row) => sum + row.amount, 0);
+  const isJoinedToday = (value: string | null | undefined) => {
+    if (!value) return false;
+    const joined = new Date(value);
+    return !Number.isNaN(joined.getTime()) && todayKey(joined) === todayKey();
+  };
   const filteredUsers = members
     .filter((u) => !activeOnly || (activePackageMap[u.id]?.length ?? 0) > 0)
+    .filter((u) => !newTodayOnly || isJoinedToday(u.joined))
     .filter((u) =>
       `${u.id} ${u.name} ${u.phone}`
         .toLowerCase()
         .includes(search.toLowerCase().trim()),
     );
+  // Fallback for the Overview card when the installed totals RPC predates the
+  // new_members_today field: count today's joins from the member directory.
+  const newMembersToday =
+    moneyTotals.newMembersToday ??
+    members.filter((u) => isJoinedToday(u.joined)).length;
   const selectedUser = members.find((u) => u.id === selectedUserId) ?? null;
   const otherCredits =
     selectedUser?.history
@@ -1468,12 +1484,14 @@ function Page({
     setActivePackageMap(map);
   };
 
-  const loadMembers = async () => {
+  const loadMembers = async (silent = false) => {
     const { data, error } = await supabase.rpc("get_admin_members");
     if (error) {
-      toast.error("Failed to load member directory", {
-        description: error.message,
-      });
+      if (!silent) {
+        toast.error("Failed to load member directory", {
+          description: error.message,
+        });
+      }
       return;
     }
     const rows = (Array.isArray(data) ? data : (data?.members ?? [])) as Array<
@@ -1791,6 +1809,10 @@ function Page({
         depositors: Number(row["depositors"] ?? 0),
         deposits: depositCount,
         payouts: Number(row["payouts"] ?? 0),
+        newMembersToday:
+          row["new_members_today"] !== undefined
+            ? Number(row["new_members_today"] ?? 0)
+            : null,
         ...today,
       });
       return;
@@ -1842,6 +1864,7 @@ function Page({
         0,
       ),
       payoutsToday: withdrawalsToday.length,
+      newMembersToday: null,
     });
   }, [ledgerTodayTotals]);
 
@@ -1854,16 +1877,21 @@ function Page({
   // so the card is re-read when the tab opens, whenever the window regains
   // focus, every 15 seconds while it is open, and whenever wallet_ledger
   // changes (realtime is optional — polling covers installs without it).
+  // New registrations between polls are picked up by refreshing the directory.
   useEffect(() => {
     if (tab !== "analytics") return;
     void loadOverviewStats();
+    void loadMembers(true);
 
-    const timer = window.setInterval(() => {
+    const refreshAll = () => {
       void loadOverviewStats();
-    }, 15_000);
+      void loadMembers(true);
+    };
+
+    const timer = window.setInterval(refreshAll, 15_000);
 
     const refresh = () => {
-      if (document.visibilityState === "visible") void loadOverviewStats();
+      if (document.visibilityState === "visible") refreshAll();
     };
     window.addEventListener("focus", refresh);
     document.addEventListener("visibilitychange", refresh);
@@ -2097,9 +2125,22 @@ function Page({
                   </div>
                 </div>
 
-                {/* Actionable queue cards, two-up on phones and four-up on desktop. */}
-                <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                {/* Actionable queue cards, two-up on phones and five-up on desktop. */}
+                <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
                   {[
+                    {
+                      i: Users,
+                      l: "New members today",
+                      v: newMembersToday.toLocaleString(),
+                      s: `Registered today · ${members.length.toLocaleString()} total`,
+                      tint: "bg-tint-orange",
+                      to: "users" as Tab,
+                      targetTab: null,
+                      targetStatus: null,
+                      activePackagesOnly: false,
+                      onlyNewToday: true,
+                      wide: true,
+                    },
                     {
                       i: ShoppingBag,
                       l: "Active packages",
@@ -2110,6 +2151,8 @@ function Page({
                       targetTab: null,
                       targetStatus: null,
                       activePackagesOnly: true,
+                      onlyNewToday: false,
+                      wide: false,
                     },
                     {
                       i: Wallet,
@@ -2121,6 +2164,8 @@ function Page({
                       targetTab: "deposits" as TxTab,
                       targetStatus: "pending" as TxStatus,
                       activePackagesOnly: false,
+                      onlyNewToday: false,
+                      wide: false,
                     },
                     {
                       i: ArrowUpRight,
@@ -2132,6 +2177,8 @@ function Page({
                       targetTab: "withdrawals" as TxTab,
                       targetStatus: "pending" as TxStatus,
                       activePackagesOnly: false,
+                      onlyNewToday: false,
+                      wide: false,
                     },
                     {
                       i: ReceiptText,
@@ -2143,6 +2190,8 @@ function Page({
                       targetTab: "deposits" as TxTab,
                       targetStatus: "failed" as TxStatus,
                       activePackagesOnly: false,
+                      onlyNewToday: false,
+                      wide: false,
                     },
                   ].map(
                     ({
@@ -2155,6 +2204,8 @@ function Page({
                       targetTab,
                       targetStatus,
                       activePackagesOnly,
+                      onlyNewToday,
+                      wide,
                     }) => (
                       <button
                         key={l}
@@ -2162,13 +2213,14 @@ function Page({
                         onClick={() => {
                           setTab(to);
                           setActiveOnly(activePackagesOnly);
+                          setNewTodayOnly(onlyNewToday);
+                          setSelectedUserId(null);
                           if (targetTab && targetStatus) {
                             setTxTab(targetTab);
                             setTxStatus(targetStatus);
                           }
-                          setSelectedUserId(null);
                         }}
-                        className="press group rounded-2xl bg-card p-4 text-left shadow-card transition-shadow hover:shadow-lift"
+                        className={`press group rounded-2xl bg-card p-4 text-left shadow-card transition-shadow hover:shadow-lift ${wide ? "col-span-2 lg:col-span-1" : ""}`}
                       >
                         <div className="flex items-start justify-between gap-2">
                           <p className="text-xs font-semibold text-muted-foreground">
@@ -2622,6 +2674,21 @@ function Page({
                     Search by ID, name or phone. Select a member to open their
                     profile.
                   </p>
+                  {newTodayOnly && (
+                    <div className="mt-3 flex items-center justify-between gap-2 rounded-xl bg-tint-orange px-3 py-2">
+                      <span className="text-xs font-bold text-primary">
+                        Showing {filteredUsers.length} member
+                        {filteredUsers.length === 1 ? "" : "s"} who joined today
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setNewTodayOnly(false)}
+                        className="shrink-0 rounded-lg bg-card px-2 py-1 text-[11px] font-bold"
+                      >
+                        Show all
+                      </button>
+                    </div>
+                  )}
                   {activeOnly && (
                     <div className="mt-3 flex items-center justify-between gap-2 rounded-xl bg-tint-green px-3 py-2">
                       <span className="text-xs font-bold text-primary">
@@ -2652,7 +2719,9 @@ function Page({
                       <p className="py-5 text-center text-sm text-muted-foreground">
                         {activeOnly
                           ? "No member with an active package matches this search."
-                          : `No members match “${search}”.`}
+                          : newTodayOnly
+                            ? "No members have registered today yet."
+                            : `No members match “${search}”.`}
                       </p>
                     ) : (
                       filteredUsers.map((u) => (
