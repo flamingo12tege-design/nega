@@ -11,6 +11,9 @@ import pack from "@/assets/p_package.webp";
 import heroKitchen from "@/assets/hero_family_kitchen.webp";
 import heroLaundry from "@/assets/hero_laundry.webp";
 import heroFriends from "@/assets/hero_friends.webp";
+import heroApplianceLineup from "@/assets/hero_appliance_lineup.webp";
+import heroSmallAppliances from "@/assets/hero_small_appliances.webp";
+import heroRefrigerators from "@/assets/hero_refrigerators.webp";
 import type { ReferralLevel, ReferralSettings } from "./referral";
 
 export type Appliance = {
@@ -187,27 +190,66 @@ export const depositAccount = {
   account: "1000574816118",
 } as const;
 
-export const heroSlides = [
+export type HeroSlide = {
+  image: string;
+  title: string;
+  subtitle: string;
+  cta: string;
+  to: "/appliances" | "/team";
+  /** "light" shows the product photo on white with a solid navy caption band. */
+  tone?: "photo" | "light";
+  /** "contain" keeps a product cutout fully visible instead of cropping it. */
+  fit?: "cover" | "contain";
+};
+
+export const heroSlides: HeroSlide[] = [
   {
     image: heroKitchen,
     title: "Make Your Home Better with CAS",
     subtitle: "Discover quality appliances for a better everyday life.",
     cta: "Explore Appliances",
-    to: "/appliances" as const,
+    to: "/appliances",
+  },
+  {
+    image: heroApplianceLineup,
+    title: "Every Appliance Your Home Needs",
+    subtitle: "Kitchen, laundry and living — upgrade it all in one place.",
+    cta: "Browse Appliances",
+    to: "/appliances",
+    tone: "light",
+    fit: "contain",
+  },
+  {
+    image: heroSmallAppliances,
+    title: "Small Appliances, Big Comfort",
+    subtitle: "Coffee, toast, eggs and juice — daily comfort, daily income.",
+    cta: "See Packages",
+    to: "/appliances",
+    tone: "light",
+    fit: "contain",
+  },
+  {
+    image: heroRefrigerators,
+    title: "Smart Fridges for Modern Homes",
+    subtitle: "Big capacity and smart screens, with income every claim day.",
+    cta: "Explore Fridges",
+    to: "/appliances",
+    tone: "light",
+    fit: "contain",
   },
   {
     image: heroLaundry,
     title: "Your Dream Home Starts Here",
     subtitle: "Find the appliances that make life easier.",
     cta: "Shop Now",
-    to: "/appliances" as const,
+    to: "/appliances",
   },
   {
     image: heroFriends,
     title: "Invite Friends. Earn Rewards.",
     subtitle: "Share CAS with friends and enjoy referral bonuses.",
     cta: "Invite Friends",
-    to: "/team" as const,
+    to: "/team",
   },
 ];
 

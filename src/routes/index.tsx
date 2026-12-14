@@ -74,36 +74,70 @@ function Hero() {
         onScroll={handleScroll}
         className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto rounded-[26px] shadow-lift"
       >
-        {heroSlides.map((s, idx) => (
-          <div
-            key={s.title}
-            className="relative aspect-[16/9] w-full shrink-0 snap-center sm:aspect-[3/1]"
-          >
-            <img
-              src={s.image}
-              alt=""
-              width={1280}
-              height={720}
-              loading={idx === 0 ? "eager" : "lazy"}
-              className="absolute inset-0 h-full w-full object-cover object-[center_45%]"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-primary/95 via-primary/45 to-transparent" />
-            <div className="absolute inset-x-0 bottom-0 p-4 sm:p-6">
-              <h2 className="max-w-sm text-lg font-extrabold leading-tight text-white sm:text-2xl">
-                {s.title}
-              </h2>
-              <p className="mt-1 line-clamp-2 max-w-sm text-xs leading-snug text-white/85 sm:text-sm">
-                {s.subtitle}
-              </p>
-              <Link
-                to={s.to}
-                className="press mt-3 inline-flex items-center rounded-full bg-accent px-4 py-2 text-xs font-extrabold text-primary shadow-card transition-transform active:scale-95"
+        {heroSlides.map((s, idx) => {
+          const light = s.tone === "light";
+          return (
+            <div
+              key={s.title}
+              className={`relative aspect-[16/9] w-full shrink-0 snap-center sm:aspect-[3/1] ${light ? "bg-white" : ""}`}
+            >
+              <div
+                className={
+                  light
+                    ? "absolute inset-x-0 top-0 bottom-[24%] bg-white sm:bottom-0 sm:right-[38%]"
+                    : "absolute inset-0"
+                }
               >
-                {s.cta}
-              </Link>
+                <img
+                  src={s.image}
+                  alt={s.title}
+                  width={1280}
+                  height={720}
+                  loading={idx === 0 ? "eager" : "lazy"}
+                  className={`absolute inset-0 h-full w-full ${
+                    s.fit === "contain"
+                      ? "object-contain p-3 sm:p-6"
+                      : "object-cover object-[center_45%]"
+                  }`}
+                />
+              </div>
+              {light ? (
+                <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-3 bg-primary px-4 py-2.5 sm:inset-y-0 sm:left-auto sm:right-0 sm:w-[38%] sm:flex-col sm:items-start sm:justify-center sm:gap-4 sm:px-7 sm:py-6">
+                  <h2 className="min-w-0 truncate text-sm font-extrabold leading-tight text-white sm:line-clamp-2 sm:whitespace-normal sm:text-xl">
+                    {s.title}
+                  </h2>
+                  <p className="hidden text-xs leading-snug text-white/75 sm:block">
+                    {s.subtitle}
+                  </p>
+                  <Link
+                    to={s.to}
+                    className="press shrink-0 rounded-full bg-accent px-3 py-1.5 text-[11px] font-extrabold text-primary shadow-card transition-transform active:scale-95 sm:px-4 sm:py-2 sm:text-xs"
+                  >
+                    {s.cta}
+                  </Link>
+                </div>
+              ) : (
+                <>
+                  <div className="absolute inset-0 bg-gradient-to-t from-primary/95 via-primary/45 to-transparent" />
+                  <div className="absolute inset-x-0 bottom-0 p-4 sm:p-6">
+                    <h2 className="max-w-sm text-lg font-extrabold leading-tight text-white sm:text-2xl">
+                      {s.title}
+                    </h2>
+                    <p className="mt-1 line-clamp-2 max-w-sm text-xs leading-snug text-white/85 sm:text-sm">
+                      {s.subtitle}
+                    </p>
+                    <Link
+                      to={s.to}
+                      className="press mt-3 inline-flex items-center rounded-full bg-accent px-4 py-2 text-xs font-extrabold text-primary shadow-card transition-transform active:scale-95"
+                    >
+                      {s.cta}
+                    </Link>
+                  </div>
+                </>
+              )}
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
       <div className="mt-3 flex justify-center gap-1.5" aria-hidden="true">
         {heroSlides.map((_, idx) => (
