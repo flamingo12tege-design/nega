@@ -48,7 +48,7 @@ function Hero() {
   useEffect(() => {
     const t = setInterval(
       () => setI((v) => (v + 1) % heroSlides.length),
-      10_000,
+      4_000,
     );
     return () => clearInterval(t);
   }, []);
