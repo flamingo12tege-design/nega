@@ -193,6 +193,27 @@ $active_now$;
 
 revoke all on function public.has_active_package(uuid) from public;
 
+-- Per-member exception to the deposit requirement. Empty by default; a row is
+-- added by WITHDRAWAL_EXCEPTION.sql when an admin approved a package with no
+-- deposit and that one member must still be able to withdraw.
+create table if not exists public.withdrawal_deposit_exceptions (
+  user_id uuid primary key references public.profiles (id) on delete cascade,
+  member_id text,
+  phone text,
+  note text,
+  granted_at timestamptz not null default now()
+);
+
+alter table public.withdrawal_deposit_exceptions enable row level security;
+
+drop policy if exists "Admins manage withdrawal exceptions"
+  on public.withdrawal_deposit_exceptions;
+create policy "Admins manage withdrawal exceptions"
+  on public.withdrawal_deposit_exceptions for all
+  to authenticated
+  using (public.is_admin())
+  with check (public.is_admin());
+
 -- Has this member been verified for payouts? A real completed CBE deposit
 -- always counts. A package that was already approved before the one-time
 -- grandfather cutoff also counts, so members who were earning before the strict
@@ -232,6 +253,11 @@ as $deposit$
           from public.platform_settings
           where key = 'payout_grandfather_cutoff'
         ), '-infinity'::timestamptz)
+    )
+    or exists (
+      select 1
+      from public.withdrawal_deposit_exceptions e
+      where e.user_id = p_user_id
     );
 $deposit$;
 
