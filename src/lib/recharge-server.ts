@@ -1,13 +1,4 @@
 import { createServerFn } from "@tanstack/react-start";
-import {
-  verifyCbePaymentRequest,
-  type CbeVerifyResult,
-} from "@/lib/cbe-verify";
-import {
-  isLinksEtConfigured,
-  verifyCbeByImage,
-  verifyCbeByReference,
-} from "@/lib/links-et";
 import { depositAccount as defaultDepositAccount } from "@/lib/mock-data";
 
 export type SubmitRechargeInput = {
@@ -21,10 +12,9 @@ export type SubmitRechargeInput = {
 
 export type SubmitRechargeResult = {
   ok: boolean;
-  outcome: "approved" | "manual_review" | "rejected" | "error";
+  outcome: "manual_review" | "rejected" | "error";
   ledgerId?: string | null;
   amount?: number | undefined;
-  verifiedRef?: string | undefined;
   message?: string | undefined;
   code?: string | undefined;
 };
@@ -62,16 +52,21 @@ function safeProofPath(
   return path;
 }
 
+/**
+ * Deposit requests are reviewed by an admin. Nothing is credited here: the
+ * member's screenshot or FT reference becomes a pending wallet_ledger row and
+ * stays there until an admin approves or rejects it in the console.
+ */
 const submitVerifiedRechargeFn = createServerFn({ method: "POST" }).handler(
   async ({ data }): Promise<SubmitRechargeResult> => {
     const input = (data ?? {}) as SubmitRechargeInput;
     const amount = Number(input.amount);
     const transactionRef = String(input.transactionRef ?? "")
       .trim()
-      .toUpperCase();
+      .toUpperCase()
+      .replace(/\s+/g, "")
+      .slice(0, 80);
     const method = String(input.method ?? "CBE").slice(0, 40) || "CBE";
-    // The bank-reported reference replaces any client/OCR guess once verified.
-    let ledgerRef = transactionRef;
 
     if (
       !Number.isFinite(amount) ||
@@ -126,9 +121,8 @@ const submitVerifiedRechargeFn = createServerFn({ method: "POST" }).handler(
       };
     }
 
-    // A deposit request must carry at least one proof of payment. Neither a
-    // missing screenshot nor a missing reference may fall through to manual
-    // review, otherwise callers can create empty pending recharge rows.
+    // A deposit request must carry at least one proof of payment: a receipt
+    // screenshot or the FT reference from the CBE SMS.
     if (!transactionRef && !proofPath) {
       return {
         ok: false,
@@ -152,7 +146,6 @@ const submitVerifiedRechargeFn = createServerFn({ method: "POST" }).handler(
           "maximum_deposit_amount",
           "deposit_account",
           "deposit_name",
-          "auto_approve_deposits",
         ]),
     ]);
 
@@ -167,26 +160,6 @@ const submitVerifiedRechargeFn = createServerFn({ method: "POST" }).handler(
     const settings: Record<string, string> = {};
     for (const row of settingRows ?? []) {
       settings[String(row.key)] = String(row.value ?? "");
-    }
-    // Auto-approval is on by default for server-verified CBE deposits.
-    // An explicit "false" sends them to admin review. The database RPC still
-    // enforces phone, amount caps, whole birr, duplicate refs and proof rules.
-    const autoApproveSetting = String(settings["auto_approve_deposits"] ?? "")
-      .trim()
-      .toLowerCase();
-    const autoApproveEnabled = autoApproveSetting !== "false";
-
-    // Manual approval requires a real receipt image in storage. A reference
-    // only deposit auto-approves from this trusted server path; if an admin
-    // pauses auto-approval, require a screenshot so the row cannot get stuck.
-    if (!autoApproveEnabled && !proofPath) {
-      return {
-        ok: false,
-        outcome: "error",
-        code: "MISSING_PROOF",
-        message:
-          "Upload a receipt screenshot while deposits await manual review",
-      };
     }
 
     const minDeposit = numericSetting(settings, "minimum_deposit_amount", 1300);
@@ -204,134 +177,36 @@ const submitVerifiedRechargeFn = createServerFn({ method: "POST" }).handler(
       };
     }
 
-    const logFailure = async (
-      outcome: "rejected" | "manual_review",
-      reason: string,
-    ) => {
+    // Keep the configured receiving account referenced so a misconfigured
+    // deposit page is noticed at submit time rather than after review.
+    const depositAccount =
+      String(settings["deposit_account"] ?? "").trim() ||
+      defaultDepositAccount.account;
+    if (!depositAccount) {
+      return {
+        ok: false,
+        outcome: "error",
+        message: "Deposits are temporarily unavailable. Please try again later.",
+      };
+    }
+
+    const logFailure = async (reason: string) => {
       try {
         await supabaseAdmin.from("deposit_verification_logs").insert({
           user_id: userId,
           amount,
-          transaction_ref: ledgerRef || null,
+          transaction_ref: transactionRef || null,
           proof_url: proofPath || null,
-          reason: reason || "Payment verification failed",
-          outcome,
+          reason: reason || "Awaiting admin review",
+          outcome: "manual_review",
         });
       } catch {
-        // Logging is best effort; it must never block a valid deposit.
+        // Logging is best effort; it must never block a valid deposit request.
       }
     };
 
-    const depositAccount =
-      String(settings["deposit_account"] ?? "").trim() ||
-      defaultDepositAccount.account;
-    const receiverName = String(settings["deposit_name"] ?? "").trim();
-    const linksEnabled = isLinksEtConfigured();
-
-    let verification: CbeVerifyResult = {
-      ok: false,
-      approved: false,
-      transient: true,
-      code: "MISSING_PROOF",
-      message: "No screenshot or transaction reference was provided",
-    };
-
-    // A screenshot is verified at the source by links.et. We read the stored
-    // file on the server so the browser never handles the API key or the
-    // bank-side request.
-    if (proofPath && linksEnabled) {
-      try {
-        const { data: imageBlob } = await supabaseAdmin.storage
-          .from("recharge-proofs")
-          .download(proofPath);
-        if (imageBlob) {
-          const bytes = new Uint8Array(await imageBlob.arrayBuffer());
-          verification = await verifyCbeByImage({
-            imageBase64: Buffer.from(bytes).toString("base64"),
-            accountNumber: depositAccount,
-            amount,
-            receiverName,
-          });
-        }
-      } catch {
-        verification = {
-          ok: false,
-          approved: false,
-          transient: true,
-          code: "IMAGE_READ_FAILED",
-          message: "Screenshot could not be read for verification",
-        };
-      }
-    }
-
-    // If the screenshot could not be confirmed for a temporary reason, fall
-    // back to transaction verification. The detector's reference is only a
-    // candidate; the bank verifier decides whether it is real.
-    const fallbackRef = transactionRef || verification.candidateRef || "";
-    // A detector guess is a candidate, not proof. Only a member-typed
-    // reference is safe to reject; a bad guess should go to manual review.
-    const canTrustRejection = Boolean(transactionRef);
-    if (verification.transient && fallbackRef) {
-      const linksRefResult = linksEnabled
-        ? await verifyCbeByReference({
-            reference: fallbackRef,
-            accountNumber: depositAccount,
-            amount,
-            receiverName,
-          })
-        : null;
-
-      const referenceResult =
-        linksRefResult && (!linksRefResult.transient || linksRefResult.approved)
-          ? linksRefResult
-          : await verifyCbePaymentRequest({
-              transactionNumber: fallbackRef,
-              accountNumber: depositAccount,
-            });
-
-      if (
-        referenceResult.approved ||
-        (canTrustRejection && !referenceResult.transient)
-      ) {
-        verification = referenceResult;
-      }
-    }
-
-    ledgerRef = String(verification.verifiedRef || transactionRef || "")
-      .replace(/\s+/g, "")
-      .trim()
-      .toUpperCase()
-      .slice(0, 80);
-
-    // If the bank API reports the paid amount, it is authoritative.
-    if (
-      verification.approved &&
-      verification.verifiedAmount !== undefined &&
-      verification.verifiedAmount !== amount
-    ) {
-      const message = `Paid amount ETB ${verification.verifiedAmount} does not match the declared deposit of ETB ${amount}`;
-      await logFailure("rejected", message);
-      return {
-        ok: false,
-        outcome: "rejected",
-        message,
-        code: "AMOUNT_MISMATCH",
-      };
-    }
-
-    if (!verification.approved && !verification.transient) {
-      const message = verification.message ?? "Payment could not be verified";
-      await logFailure("rejected", message);
-      return {
-        ok: false,
-        outcome: "rejected",
-        message,
-        code: verification.code,
-      };
-    }
-
-    // Create the ledger row only from this trusted server path. The database
-    // still enforces phone, amount range, whole birr and one pending row.
+    // Create the pending ledger row. The database still enforces phone, amount
+    // range, whole birr, proof presence, one pending row and unique reference.
     const { data: inserted, error: insertError } = await supabaseAdmin
       .from("wallet_ledger")
       .insert({
@@ -339,7 +214,7 @@ const submitVerifiedRechargeFn = createServerFn({ method: "POST" }).handler(
         amount,
         type: "recharge",
         status: "pending",
-        transaction_ref: ledgerRef || null,
+        transaction_ref: transactionRef || null,
         proof_url: proofPath || null,
         description: `CBE recharge via ${method}`,
       })
@@ -350,63 +225,31 @@ const submitVerifiedRechargeFn = createServerFn({ method: "POST" }).handler(
       const duplicate = /duplicate|unique|already used/i.test(
         insertError?.message ?? "",
       );
+      const alreadyPending = /already awaiting review/i.test(
+        insertError?.message ?? "",
+      );
       const message = duplicate
         ? "This transaction reference was already used"
-        : (insertError?.message ?? "Recharge submission failed");
-      await logFailure("rejected", message);
+        : alreadyPending
+          ? "You already have a deposit waiting for review"
+          : (insertError?.message ?? "Deposit request failed");
+      await logFailure(message);
       return {
         ok: false,
-        outcome: duplicate ? "rejected" : "error",
+        outcome: duplicate || alreadyPending ? "rejected" : "error",
         message,
       };
     }
 
     const ledgerId = String(inserted.id);
+    await logFailure("Deposit request sent for admin review");
 
-    if (autoApproveEnabled && verification.approved) {
-      const { data: creditedAmount, error: finalizeError } =
-        await supabaseAdmin.rpc("finalize_verified_recharge", {
-          p_ledger_id: ledgerId,
-          p_verified_amount: amount,
-          p_verified_ref: ledgerRef,
-        });
-
-      if (!finalizeError) {
-        return {
-          ok: true,
-          outcome: "approved",
-          ledgerId,
-          amount: Number(creditedAmount ?? amount),
-          verifiedRef: ledgerRef || undefined,
-          message: "Payment verified — recharge auto-approved",
-        };
-      }
-
-      await logFailure(
-        "manual_review",
-        `Verified but automatic approval failed: ${finalizeError.message}`,
-      );
-      return {
-        ok: true,
-        outcome: "manual_review",
-        ledgerId,
-        amount,
-        verifiedRef: ledgerRef || undefined,
-        message: `Payment verified, awaiting admin approval: ${finalizeError.message}`,
-      };
-    }
-
-    const message =
-      verification.message ??
-      "We could not verify this payment automatically. An admin will review it.";
-    await logFailure("manual_review", message);
     return {
       ok: true,
       outcome: "manual_review",
       ledgerId,
       amount,
-      verifiedRef: ledgerRef || undefined,
-      message: "Sent for manual review",
+      message: "Deposit request sent for admin review",
     };
   },
 );
