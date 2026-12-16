@@ -187,15 +187,16 @@ security definer
 set search_path = public
 as $dep$
 begin
-  if new.type = 'recharge' and new.status = 'pending' and exists (
-    select 1
+  if new.type = 'recharge' and new.status = 'pending' and (
+    select count(*)
     from public.wallet_ledger l
     where l.user_id = new.user_id
       and l.type = 'recharge'
       and l.status = 'pending'
       and l.id <> new.id
-  ) then
-    raise exception 'Another recharge is already awaiting review';
+  ) >= 2
+  then
+    raise exception 'Another recharge is already awaiting review. Maximum 2 pending deposits allowed per member.';
   end if;
   return new;
 end;
