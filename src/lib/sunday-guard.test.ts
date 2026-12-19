@@ -14,11 +14,14 @@ describe("Sunday claim closure", () => {
   );
 });
 
-describe("automatic team commission", () => {
-  it("credits inviters on a downline claim with no manual task claim", () => {
+describe("team commission claim", () => {
+  it("records earned commission and pays it only from claim_team_commission()", () => {
     const sql = readFileSync("TEAM_COMMISSION.sql", "utf8");
-    expect(sql).toMatch(/award_team_commission/);
+    expect(sql).toMatch(
+      /create or replace function public\.claim_team_commission\(\)/,
+    );
     expect(sql).toMatch(/Team commission · %s/);
-    expect(sql).toMatch(/credited automatically/i);
+    expect(sql).not.toMatch(/create trigger on_daily_income_award_team/i);
+    expect(sql).toMatch(/drop trigger if exists on_daily_income_award_team/i);
   });
 });

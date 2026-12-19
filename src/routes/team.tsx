@@ -1,7 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Copy, Send, MessageCircle, Users } from "lucide-react";
+import {
+  Copy,
+  Loader2,
+  Send,
+  MessageCircle,
+  Users,
+  Wallet,
+} from "lucide-react";
 import avatarIcon from "@/assets/avatar.webp";
 import heroFriends from "@/assets/hero_friends.webp";
 import { rewardRules, type TeamMember } from "@/lib/mock-data";
@@ -88,18 +95,21 @@ function Page() {
         if (memberId)
           setMyCode(memberId.replace(/[^a-zA-Z0-9]/g, "").toUpperCase());
 
-        const [paidResult, todayResult, recruitmentResult] = await Promise.all([
-          supabase.rpc("team_commission_paid"),
-          supabase.rpc("team_commission_today"),
-          supabase
-            .from("wallet_ledger")
-            .select("amount")
-            .eq("user_id", authUser.id)
-            .eq("type", "recruitment_bonus")
-            .eq("status", "completed"),
-        ]);
+        const [paidResult, todayResult, dueResult, recruitmentResult] =
+          await Promise.all([
+            supabase.rpc("team_commission_paid"),
+            supabase.rpc("team_commission_today"),
+            supabase.rpc("team_commission_due"),
+            supabase
+              .from("wallet_ledger")
+              .select("amount")
+              .eq("user_id", authUser.id)
+              .eq("type", "recruitment_bonus")
+              .eq("status", "completed"),
+          ]);
         if (!paidResult.error) setTeamCommission(Number(paidResult.data) || 0);
         if (!todayResult.error) setTeamToday(Number(todayResult.data) || 0);
+        if (!dueResult.error) setTeamDue(Number(dueResult.data) || 0);
         if (!recruitmentResult.error) {
           setRecruitmentBonus(
             (recruitmentResult.data ?? []).reduce(
@@ -178,7 +188,55 @@ function Page() {
   ];
   const [teamCommission, setTeamCommission] = useState(0);
   const [teamToday, setTeamToday] = useState(0);
+  const [teamDue, setTeamDue] = useState(0);
+  const [claimingCommission, setClaimingCommission] = useState(false);
   const [recruitmentBonus, setRecruitmentBonus] = useState(0);
+
+  const claimCommission = async () => {
+    if (claimingCommission) return;
+    setClaimingCommission(true);
+    const { data, error } = await supabase.rpc("claim_team_commission");
+    if (error) {
+      setClaimingCommission(false);
+      if (
+        /could not find the function|does not exist|unknown function/i.test(
+          error.message,
+        )
+      ) {
+        toast.error("Team commission claim is not available yet", {
+          description: "Please run TEAM_COMMISSION.sql in Supabase.",
+        });
+      } else {
+        toast.error("Could not claim team commission", {
+          description: error.message || "Please try again.",
+        });
+      }
+      return;
+    }
+
+    const claimed = Number(data) || 0;
+    if (claimed > 0) {
+      toast.success(`Claimed ${etb(claimed)} team commission`, {
+        description: "Added to your wallet balance.",
+      });
+    } else {
+      toast("Nothing to claim right now", {
+        description:
+          "Commission appears here when your team members claim daily income.",
+      });
+    }
+
+    // Re-read the server totals: earned, paid and remaining due.
+    const [paidResult, todayResult, dueResult] = await Promise.all([
+      supabase.rpc("team_commission_paid"),
+      supabase.rpc("team_commission_today"),
+      supabase.rpc("team_commission_due"),
+    ]);
+    if (!paidResult.error) setTeamCommission(Number(paidResult.data) || 0);
+    if (!todayResult.error) setTeamToday(Number(todayResult.data) || 0);
+    if (!dueResult.error) setTeamDue(Number(dueResult.data) || 0);
+    setClaimingCommission(false);
+  };
 
   const memberPercent = (m: TeamMember) => commissionRates[m.level - 1] ?? 0;
   const memberNote = (m: TeamMember) => {
@@ -262,7 +320,7 @@ function Page() {
                   {team.length} invites
                 </span>
                 <span className="rounded-full bg-background/15 px-3 py-1 text-xs font-bold tabular-nums">
-                  {etb(teamCommission)} total earned
+                  {etb(teamCommission)} total claimed
                 </span>
                 <span className="rounded-full bg-background/15 px-3 py-1 text-xs font-bold tabular-nums">
                   {etb(teamToday)} earned today
@@ -338,6 +396,48 @@ function Page() {
           </div>
         </div>
       </section>
+
+      <Section title="Team commission">
+        <div className="rounded-2xl bg-card p-4 shadow-card sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-muted-foreground">
+                Available to claim
+              </p>
+              <p className="mt-1 text-3xl font-extrabold tracking-tight text-primary tabular-nums">
+                {etb(teamDue)}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {etb(teamCommission)} claimed so far · {etb(teamToday)} earned
+                today
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void claimCommission()}
+              disabled={claimingCommission || teamDue <= 0}
+              className="press flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-2xl bg-accent px-6 text-sm font-extrabold text-accent-foreground transition hover:bg-accent/90 disabled:cursor-not-allowed disabled:bg-secondary disabled:text-muted-foreground"
+            >
+              {claimingCommission ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Wallet className="h-4 w-4" />
+              )}
+              {claimingCommission
+                ? "Claiming..."
+                : teamDue > 0
+                  ? `Claim ${etb(teamDue)}`
+                  : "Nothing to claim"}
+            </button>
+          </div>
+          <p className="mt-3 flex items-start gap-1.5 rounded-xl bg-muted px-3 py-2 text-xs text-muted-foreground">
+            <Users className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            Your A / B / C share is earned when a team member claims daily
+            income. Tap Claim to move it into your wallet — nothing is added
+            automatically.
+          </p>
+        </div>
+      </Section>
 
       <Section title="How the chain pays">
         <div className="overflow-hidden rounded-2xl bg-card shadow-card">
@@ -418,7 +518,7 @@ function Page() {
               Paid on real claims only
             </span>
             <span className="rounded-full bg-card px-2 py-1">
-              Credited automatically
+              Claim from this page
             </span>
           </div>
         </div>

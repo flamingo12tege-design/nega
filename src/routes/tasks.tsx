@@ -106,7 +106,8 @@ function Page() {
   const allPackages = useStore((s) => s.packages);
   const claimedToday = claims.filter((c) => c.date === todayKey()).length;
 
-  // Team commission is credited by the database on every downline claim.
+  // Team commission is earned when a downline claims daily income and is paid
+  // when the member taps Claim on the My Team page.
   const [teamToday, setTeamToday] = useState(0);
   const [teamTotal, setTeamTotal] = useState(0);
   useEffect(() => {
@@ -689,21 +690,21 @@ function Page() {
               <p className="font-bold">Team commission</p>
               <p className="text-xs text-muted-foreground">
                 {commissionRates.map((p) => `${p}%`).join(" · ")} from A / B / C
-                levels · paid automatically
+                levels · claim on My Team
               </p>
               <p className="mt-1 text-sm font-bold tabular-nums text-primary">
                 {etb(teamToday)} today · {etb(teamTotal)} total
               </p>
             </div>
-            <span className="shrink-0 rounded-xl bg-success/15 px-3 py-2 text-xs font-bold text-success">
-              Auto-credited
+            <span className="shrink-0 rounded-xl bg-warning/20 px-3 py-2 text-xs font-bold text-primary">
+              Claim on Team page
             </span>
           </div>
           <p className="mt-3 flex items-center gap-1.5 rounded-xl bg-muted px-3 py-2 text-xs text-muted-foreground">
             <Clock3 className="h-3.5 w-3.5" />
             Whenever someone in your A / B / C team claims daily income, your
-            share is added straight to your wallet — no claim needed. Each
-            credit names the member and level it came from.
+            share is recorded as available. Open My Team and tap Claim to add it
+            to your wallet. Each credit names the member and level it came from.
           </p>
         </div>
       </Section>

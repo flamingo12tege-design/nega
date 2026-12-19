@@ -3,12 +3,13 @@
 --
 -- Adds:
 --   1) Commission rate settings (editable in public.platform_settings).
---   2) award_team_commission() trigger -> when a downline member claims daily
---      income, every A / B / C inviter is credited instantly. There is no task
---      claim and no VIP gate, whatever the inviter's or recruit's VIP level.
---   3) team_commission_earned() / team_commission_paid() -> reporting only.
---   4) A one-time backfill for claims made before this trigger existed.
---   5) handle_recruitment_bonus() trigger -> pays the inviter a fixed bonus
+--   2) Claimable team commission: when a downline member claims daily
+--      income, the A / B / C share is RECORDED as earned. The inviter claims
+--      it from the Team page with the Claim button (claim_team_commission()).
+--      There is no VIP gate, whatever the inviter's or recruit's VIP level.
+--   3) team_commission_earned() / team_commission_paid() / team_commission_due()
+--      -> reporting used by the Team page (earned, already claimed, claimable).
+--   4) handle_recruitment_bonus() trigger -> pays the inviter a fixed bonus
 --      (200 / 500 / 1,000 / 1,500 ETB) once a direct recruit's package is
 --      approved. The recruit must have an approved deposit first, so signing up
 --      or a free admin activation never pays.
@@ -224,105 +225,13 @@ as $tc$
   );
 $tc$;
 
--- On every real daily-income claim, credit each A / B / C inviter instantly.
-create or replace function public.award_team_commission()
-returns trigger
-language plpgsql
-security definer
-set search_path = public
-as $tc$
-declare
-  v_caller_code text;
-  v_inviter record;
-  v_rate numeric;
-  v_amount numeric;
-  v_level_label text;
-begin
-  if new.type <> 'daily_income'
-     or lower(coalesce(new.status, '')) <> 'completed'
-     or coalesce(new.amount, 0) <= 0 then
-    return new;
-  end if;
-
-  select coalesce(nullif(btrim(p.member_id), ''), 'member')
-    into v_caller_code
-  from public.profiles p
-  where p.id = new.user_id;
-
-  for v_inviter in
-    with recursive chain as (
-      select inv.id, inv.referral_code, 1 as level
-      from public.profiles buyer
-      join public.profiles inv
-        on upper(btrim(coalesce(buyer.referral_code, ''))) =
-           upper(regexp_replace(coalesce(inv.member_id, ''), '[^a-zA-Z0-9]', '', 'g'))
-      where buyer.id = new.user_id
-        and inv.id <> buyer.id
-
-      union all
-
-      select inv.id, inv.referral_code, c.level + 1
-      from chain c
-      join public.profiles inv
-        on upper(btrim(coalesce(c.referral_code, ''))) =
-           upper(regexp_replace(coalesce(inv.member_id, ''), '[^a-zA-Z0-9]', '', 'g'))
-      where c.level < 3
-        and inv.id <> new.user_id
-    )
-    select distinct on (id) id, level
-    from chain
-    order by id, level
-  loop
-    v_rate := case v_inviter.level
-      when 1 then coalesce((select value::numeric from public.platform_settings where key = 'team_commission_level1_percent'), 8)
-      when 2 then coalesce((select value::numeric from public.platform_settings where key = 'team_commission_level2_percent'), 3)
-      else coalesce((select value::numeric from public.platform_settings where key = 'team_commission_level3_percent'), 1)
-    end;
-    v_level_label := case v_inviter.level
-      when 1 then 'A'
-      when 2 then 'B'
-      else 'C'
-    end;
-
-    v_amount := round(new.amount * v_rate / 100, 2);
-    if v_amount <= 0 then
-      continue;
-    end if;
-
-    insert into public.wallet_ledger (
-      user_id, amount, type, status, reference_id, claim_date, description
-    ) values (
-      v_inviter.id,
-      v_amount,
-      'team_commission',
-      'completed',
-      new.id,
-      new.claim_date,
-      format(
-        'Team commission · %s (%s-Level %s%% of ETB %s)',
-        coalesce(v_caller_code, 'member'),
-        v_level_label,
-        trim_scale(v_rate),
-        trim_scale(new.amount)
-      )
-    )
-    on conflict do nothing;
-
-    if found then
-      update public.profiles
-      set wallet_balance = coalesce(wallet_balance, 0) + v_amount
-      where id = v_inviter.id;
-    end if;
-  end loop;
-
-  return new;
-end;
-$tc$;
-
+-- Team commission is no longer credited automatically when a downline member
+-- claims. The share is recorded as "earned" by the query functions above and
+-- is paid only when the inviter taps Claim on the Team page, which calls
+-- claim_team_commission(). Removing the old trigger from databases that ran a
+-- previous version of this file:
 drop trigger if exists on_daily_income_award_team on public.wallet_ledger;
-create trigger on_daily_income_award_team
-  after insert on public.wallet_ledger
-  for each row execute function public.award_team_commission();
+drop function if exists public.award_team_commission();
 
 -- One-time invite reward to the inviter when a direct recruit's package is
 -- approved. Fixed amounts by package price:
@@ -428,15 +337,109 @@ create trigger on_purchase_approved
   after insert or update of status on public.purchases
   for each row execute function public.handle_recruitment_bonus();
 
--- The old manual claim is gone: credits are automatic.
+-- Claim every unclaimed A / B / C commission share the caller has earned from
+-- downline daily-income claims. One ledger row per source claim, locked to the
+-- caller's profile so a double tap cannot pay twice, and deduplicated by the
+-- wallet_ledger_team_commission_source unique index. Returns the amount added.
 create or replace function public.claim_team_commission()
 returns numeric
 language plpgsql
 security definer
 set search_path = public
 as $tc$
+declare
+  v_user_id uuid := auth.uid();
+  v_member_id text;
+  v_claim record;
+  v_rate numeric;
+  v_level_label text;
+  v_amount numeric;
+  v_total numeric := 0;
 begin
-  raise exception 'Team commission is credited automatically';
+  if v_user_id is null then
+    raise exception 'Authentication required';
+  end if;
+
+  select member_id into v_member_id
+  from public.profiles
+  where id = v_user_id
+  for update;
+
+  if v_member_id is null then
+    raise exception 'Profile not found';
+  end if;
+
+  for v_claim in
+    select
+      w.id as ledger_id,
+      w.amount,
+      w.claim_date,
+      w.created_at,
+      m.member_id,
+      d.downline_level
+    from public.team_members_with_level_for(v_user_id) d
+    join public.wallet_ledger w
+      on w.user_id = d.downline_id
+     and w.type = 'daily_income'
+     and lower(coalesce(w.status, '')) = 'completed'
+    join public.profiles m on m.id = d.downline_id
+    where coalesce(w.amount, 0) > 0
+      and not exists (
+        select 1
+        from public.wallet_ledger t
+        where t.user_id = v_user_id
+          and t.type = 'team_commission'
+          and t.reference_id = w.id
+      )
+    order by w.created_at asc
+  loop
+    v_rate := case v_claim.downline_level
+      when 1 then coalesce((select value::numeric from public.platform_settings where key = 'team_commission_level1_percent'), 8)
+      when 2 then coalesce((select value::numeric from public.platform_settings where key = 'team_commission_level2_percent'), 3)
+      else coalesce((select value::numeric from public.platform_settings where key = 'team_commission_level3_percent'), 1)
+    end;
+    v_level_label := case v_claim.downline_level
+      when 1 then 'A'
+      when 2 then 'B'
+      else 'C'
+    end;
+
+    v_amount := round(v_claim.amount * v_rate / 100, 2);
+    if v_amount <= 0 then
+      continue;
+    end if;
+
+    insert into public.wallet_ledger (
+      user_id, amount, type, status, reference_id, claim_date, description
+    ) values (
+      v_user_id,
+      v_amount,
+      'team_commission',
+      'completed',
+      v_claim.ledger_id,
+      v_claim.claim_date,
+      format(
+        'Team commission · %s (%s-Level %s%% of ETB %s)',
+        coalesce(nullif(btrim(v_claim.member_id), ''), 'member'),
+        v_level_label,
+        trim_scale(v_rate),
+        trim_scale(v_claim.amount)
+      )
+    )
+    on conflict do nothing;
+
+    if found then
+      v_total := v_total + v_amount;
+    end if;
+  end loop;
+
+  if v_total > 0 then
+    update public.profiles
+    set wallet_balance = coalesce(wallet_balance, 0) + v_total
+    where id = v_user_id;
+  end if;
+
+  return v_total;
 end;
 $tc$;
 
@@ -456,102 +459,5 @@ grant execute on function public.team_commission_paid() to authenticated;
 grant execute on function public.team_commission_due() to authenticated;
 grant execute on function public.team_commission_today() to authenticated;
 grant execute on function public.claim_team_commission() to authenticated;
-
--- Backfill: credit commission for claims made before the trigger existed.
--- Safe to re-run — the per-source index stops any double payment, and the
--- amount already paid manually is subtracted first.
-do $bf$
-declare
-  v_inviter record;
-  v_claim record;
-  v_remaining numeric;
-  v_rate numeric;
-  v_amount numeric;
-  v_level_label text;
-begin
-  for v_inviter in
-    select p.id from public.profiles p
-  loop
-    v_remaining := greatest(
-      round(
-        public.team_commission_earned_for(v_inviter.id)
-        - public.team_commission_paid_for(v_inviter.id),
-        2
-      ),
-      0
-    );
-    continue when v_remaining <= 0;
-
-    for v_claim in
-      select
-        w.id as ledger_id,
-        w.amount,
-        w.claim_date,
-        w.created_at,
-        m.member_id,
-        d.downline_level
-      from public.team_members_with_level_for(v_inviter.id) d
-      join public.wallet_ledger w
-        on w.user_id = d.downline_id
-       and w.type = 'daily_income'
-       and lower(coalesce(w.status, '')) = 'completed'
-      join public.profiles m on m.id = d.downline_id
-      where coalesce(w.amount, 0) > 0
-        and not exists (
-          select 1
-          from public.wallet_ledger t
-          where t.user_id = v_inviter.id
-            and t.type = 'team_commission'
-            and t.reference_id = w.id
-        )
-      order by w.created_at asc
-    loop
-      exit when v_remaining <= 0;
-
-      v_rate := case v_claim.downline_level
-        when 1 then coalesce((select value::numeric from public.platform_settings where key = 'team_commission_level1_percent'), 8)
-        when 2 then coalesce((select value::numeric from public.platform_settings where key = 'team_commission_level2_percent'), 3)
-        else coalesce((select value::numeric from public.platform_settings where key = 'team_commission_level3_percent'), 1)
-      end;
-      v_level_label := case v_claim.downline_level
-        when 1 then 'A'
-        when 2 then 'B'
-        else 'C'
-      end;
-
-      v_amount := least(round(v_claim.amount * v_rate / 100, 2), v_remaining);
-      if v_amount <= 0 then
-        continue;
-      end if;
-
-      insert into public.wallet_ledger (
-        user_id, amount, type, status, reference_id, claim_date, description
-      ) values (
-        v_inviter.id,
-        v_amount,
-        'team_commission',
-        'completed',
-        v_claim.ledger_id,
-        v_claim.claim_date,
-        format(
-          'Team commission · %s (%s-Level %s%% of ETB %s)',
-          coalesce(nullif(btrim(v_claim.member_id), ''), 'member'),
-          v_level_label,
-          trim_scale(v_rate),
-          trim_scale(v_claim.amount)
-        )
-      )
-      on conflict do nothing;
-
-      if found then
-        update public.profiles
-        set wallet_balance = coalesce(wallet_balance, 0) + v_amount
-        where id = v_inviter.id;
-        v_remaining := round(v_remaining - v_amount, 2);
-      end if;
-    end loop;
-  end loop;
-end
-$bf$;
 
 notify pgrst, 'reload schema';

@@ -2278,14 +2278,15 @@ function Page({
                     <div className="flex items-center justify-between gap-2 py-2">
                       <span>Credit timing</span>
                       <span className="font-bold text-primary">
-                        Instant on claim
+                        On Team page claim
                       </span>
                     </div>
                   </div>
                   <p className="mt-3 text-xs text-muted-foreground">
-                    Daily commission is credited automatically the moment a
-                    downline member claims daily income — no task claim and no
-                    VIP gate. Each package pays on its{" "}
+                    Daily commission is earned the moment a downline member
+                    claims daily income and is added to the wallet when the
+                    inviter taps Claim on the My Team page — no task claim and
+                    no VIP gate. Each package pays on its{" "}
                     {rewardRules.packageDurationDays} claim days, and every
                     credit names the member and level it came from.
                   </p>
