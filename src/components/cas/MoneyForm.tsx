@@ -248,7 +248,7 @@ export function MoneyForm({
             <p className="text-xs text-muted-foreground">
               {isWithdraw
                 ? "Earned income only · 10% fee"
-                : "CBE transfer · instant verification"}
+                : "CBE transfer · admin review"}
             </p>
           </div>
         </div>

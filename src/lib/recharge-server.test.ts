@@ -155,16 +155,16 @@ describe("submitVerifiedRecharge", () => {
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
-  it("blocks a second pending deposit with a clear message", async () => {
+  it("blocks a deposit beyond the 2-per-day limit with a clear message", async () => {
     mocks.insertResult.current = {
       message:
-        "Another recharge is already awaiting review. Maximum 2 pending deposits allowed per member.",
+        "You can submit at most 2 deposit requests per day. Try again tomorrow.",
     };
     const result = await submitVerifiedRecharge({
       data: {
         accessToken: "access-token",
         amount: 1300,
-        transactionRef: "FT26SECOND",
+        transactionRef: "FT26THIRD",
         proofPath: null,
         method: "CBE",
       },
@@ -173,7 +173,8 @@ describe("submitVerifiedRecharge", () => {
     expect(result).toMatchObject({
       ok: false,
       outcome: "rejected",
-      message: "You already have a deposit waiting for review",
+      message:
+        "You have reached the limit of 2 deposit requests per day. Try again tomorrow.",
     });
   });
 

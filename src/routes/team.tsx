@@ -251,8 +251,8 @@ function Page() {
                 <br className="hidden sm:block" /> Earn every day.
               </h2>
               <p className="mt-3 max-w-sm text-sm leading-relaxed text-primary-foreground/80">
-                A one-time bonus on every direct invite, plus daily commission
-                from your A / B / C chain.
+                A one-time bonus when a direct invite activates a package, plus
+                daily commission from your A / B / C chain.
               </p>
               <div className="mt-4 flex flex-wrap gap-2">
                 <span className="rounded-full bg-background/15 px-3 py-1 text-xs font-bold">
@@ -373,10 +373,14 @@ function Page() {
                     {etb(recruitmentBonus)}
                   </p>
                 </div>
-                <span className="shrink-0 rounded-lg bg-background px-2 py-1 text-[11px] font-bold">
-                  {settings.recruitmentBonusPercent}% once
+                <span className="shrink-0 rounded-lg bg-background px-2 py-1 text-[11px] font-bold tabular-nums">
+                  200 / 500 / 1,000 / 1,500 ETB
                 </span>
               </div>
+              <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
+                Fixed by package price, paid once when your direct invite's
+                deposit and package are approved.
+              </p>
             </div>
 
             <div className="bg-muted/30 p-4">

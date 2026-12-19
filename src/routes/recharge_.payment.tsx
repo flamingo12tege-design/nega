@@ -4,7 +4,6 @@ import { toast } from "sonner";
 import {
   AlertCircle,
   Check,
-  CheckCircle2,
   Clock3,
   Copy,
   Hash,
@@ -50,9 +49,8 @@ const validRechargeAmount = (value: unknown): number => {
 const ACCEPTED_PROOF_TYPES = ["image/png", "image/jpeg", "image/webp"];
 const MAX_PROOF_BYTES = 5 * 1024 * 1024;
 
-type Feedback = { tone: "approved" | "review" | "error"; text: string };
-type Phase =
-  "blocked" | "checking" | "ready" | "idle" | "approved" | "review" | "error";
+type Feedback = { tone: "review" | "error"; text: string };
+type Phase = "blocked" | "checking" | "ready" | "idle" | "review" | "error";
 
 export const Route = createFileRoute("/recharge_/payment")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -112,9 +110,9 @@ function VerificationStatus({
       iconBox: "bg-accent/15 text-accent",
       titleTone: "text-primary",
       chip: "bg-accent/15 text-primary",
-      title: "Verifying your payment",
-      body: "We're confirming the transfer with the bank. Keep this page open.",
-      label: "Checking",
+      title: "Sending your deposit request",
+      body: "Submitting your proof to the admin team. Keep this page open.",
+      label: "Sending",
       icon: Loader2,
       spin: true,
     },
@@ -123,8 +121,8 @@ function VerificationStatus({
       iconBox: "bg-white text-success",
       titleTone: "text-primary",
       chip: "bg-white/70 text-success",
-      title: "Ready to verify",
-      body: "Submit your proof and we'll confirm the transfer with CBE.",
+      title: "Ready to submit",
+      body: "Submit your proof and an admin will review it.",
       label: "Ready",
       icon: ShieldCheck,
     },
@@ -133,28 +131,18 @@ function VerificationStatus({
       iconBox: "bg-secondary text-primary",
       titleTone: "text-primary",
       chip: "bg-secondary text-muted-foreground",
-      title: "Secure verification",
-      body: "We check every transfer with the bank before crediting your wallet.",
-      label: "Secure",
+      title: "Manual review",
+      body: "Every deposit is checked by an admin before your wallet is credited.",
+      label: "Manual",
       icon: ShieldCheck,
-    },
-    approved: {
-      box: "border-success/25 bg-tint-green",
-      iconBox: "bg-success text-success-foreground",
-      titleTone: "text-success",
-      chip: "bg-white/70 text-success",
-      title: "Payment verified",
-      body: "Your wallet is being credited now.",
-      label: "Verified",
-      icon: CheckCircle2,
     },
     review: {
       box: "border-warning/30 bg-warning/10",
       iconBox: "bg-warning/20 text-primary",
       titleTone: "text-primary",
       chip: "bg-warning/20 text-primary",
-      title: "Proof received",
-      body: "Your payment is queued for manual review.",
+      title: "Deposit sent for review",
+      body: "Your deposit is waiting for admin approval. Your wallet is credited once an admin approves it.",
       label: "In review",
       icon: Clock3,
     },
@@ -163,7 +151,7 @@ function VerificationStatus({
       iconBox: "bg-destructive/10 text-destructive",
       titleTone: "text-destructive",
       chip: "bg-destructive/10 text-destructive",
-      title: "Verification failed",
+      title: "Could not submit",
       body: "Check your proof and try again.",
       label: "Retry",
       icon: AlertCircle,
@@ -336,17 +324,17 @@ function Page() {
       return;
     }
 
-    // The server reads the screenshot directly from links.et when the member
-    // uploads one; a typed FT reference remains a valid alternative.
-    const reference = txn.trim();
+    // Upload the screenshot first; no deposit row exists yet, so a failed
+    // submission never leaves a pending deposit behind.
 
+    const reference = txn.trim();
     if (!proofFile && !reference) {
       toast.error("Add a screenshot or transaction number");
       return;
     }
 
-    // Upload the screenshot first; no deposit row exists yet, so a rejected
-    // verification never leaves a pending deposit behind.
+    // Upload the screenshot first; no deposit row exists yet, so a failed
+    // submission never leaves a pending deposit behind.
     let proofUrl: string | null = null;
     if (proofFile) {
       const safeName = proofFile.name.replace(/[^a-zA-Z0-9_.-]/g, "-");
@@ -371,8 +359,8 @@ function Page() {
     }
 
     // The browser never writes or approves a wallet row. A trusted server
-    // function validates the session, verifies the CBE payment, creates the
-    // ledger row and finalizes it through a service-role-only RPC.
+    // function validates the session and creates a PENDING ledger row; an
+    // admin has to approve it in the dashboard before the wallet is credited.
     let result;
     try {
       result = await submitVerifiedRecharge({
@@ -399,7 +387,7 @@ function Page() {
         result.message ??
         "Check the transaction number and receiving account, then try again.";
       setFeedback({ tone: "error", text: message });
-      toast.error("Payment could not be verified", { description: message });
+      toast.error("Deposit request not accepted", { description: message });
       return;
     }
 
@@ -410,34 +398,13 @@ function Page() {
       return;
     }
 
-    if (result.outcome === "approved") {
-      setFeedback({
-        tone: "approved",
-        text: "Payment verified — your wallet is being credited.",
-      });
-      toast.success("Payment verified — recharge auto-approved");
-      navTimer.current = window.setTimeout(() => {
-        navigate({
-          to: "/recharge/success",
-          search: {
-            amount,
-            method,
-            proof: Boolean(proofFile),
-            txn: result.verifiedRef ?? reference,
-            approved: true,
-          },
-        });
-      }, 700);
-      return;
-    }
-
     setFeedback({
       tone: "review",
       text:
         result.message ??
-        "Your proof was received and is waiting for admin review.",
+        "Your deposit request was received and is waiting for admin approval.",
     });
-    toast("Sent for manual review", {
+    toast("Sent for admin review", {
       description:
         result.message ??
         "An admin will check your payment proof before approving it.",
@@ -450,7 +417,6 @@ function Page() {
           method,
           proof: Boolean(proofFile),
           txn: reference,
-          approved: false,
         },
       });
     }, 700);
@@ -475,39 +441,33 @@ function Page() {
     ? "blocked"
     : submitting
       ? "checking"
-      : feedback?.tone === "approved"
-        ? "approved"
-        : feedback?.tone === "review"
-          ? "review"
-          : feedback?.tone === "error"
-            ? "error"
-            : hasProof
-              ? "ready"
-              : "idle";
+      : feedback?.tone === "review"
+        ? "review"
+        : feedback?.tone === "error"
+          ? "error"
+          : hasProof
+            ? "ready"
+            : "idle";
 
   const buttonLabel = phoneBlocked
     ? "Phone number required"
     : submitting
-      ? "Verifying payment..."
-      : feedback?.tone === "approved"
-        ? "Payment verified"
-        : feedback?.tone === "review"
-          ? "Submitted for review"
-          : feedback?.tone === "error"
-            ? "Try again"
-            : !hasProof
-              ? "Add proof to submit"
-              : "Submit payment proof";
+      ? "Submitting request..."
+      : feedback?.tone === "review"
+        ? "Sent for admin review"
+        : feedback?.tone === "error"
+          ? "Try again"
+          : !hasProof
+            ? "Add proof to submit"
+            : "Submit deposit request";
 
   const buttonTone = submitting
     ? "bg-accent text-accent-foreground opacity-90"
-    : feedback?.tone === "approved"
-      ? "bg-success text-success-foreground"
-      : feedback?.tone === "review"
-        ? "bg-warning text-primary"
-        : canSubmit
-          ? "bg-accent text-accent-foreground shadow-[0_16px_30px_-16px_rgba(255,148,24,0.85)] hover:bg-accent/90"
-          : "cursor-not-allowed bg-secondary text-muted-foreground";
+    : feedback?.tone === "review"
+      ? "bg-warning text-primary"
+      : canSubmit
+        ? "bg-accent text-accent-foreground shadow-[0_16px_30px_-16px_rgba(255,148,24,0.85)] hover:bg-accent/90"
+        : "cursor-not-allowed bg-secondary text-muted-foreground";
 
   const fileSizeLabel = proofFile
     ? proofFile.size >= 1024 * 1024
@@ -664,7 +624,7 @@ function Page() {
                   </p>
                   <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-tint-green px-2 py-0.5 text-[10px] font-bold text-success">
                     <Check className="h-3 w-3" strokeWidth={3} />
-                    Ready to verify
+                    Ready to submit
                   </span>
                 </div>
                 <button
@@ -771,8 +731,6 @@ function Page() {
           >
             {submitting ? (
               <Loader2 className="h-4 w-4 animate-spin" />
-            ) : feedback?.tone === "approved" ? (
-              <CheckCircle2 className="h-4 w-4" />
             ) : feedback?.tone === "review" ? (
               <Clock3 className="h-4 w-4" />
             ) : feedback?.tone === "error" ? (
@@ -786,7 +744,7 @@ function Page() {
           <p className="mt-3 flex items-start justify-center gap-1.5 text-center text-[11px] leading-4 text-muted-foreground">
             <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" />
             <span>
-              Your wallet is credited only after the bank confirms this payment.
+              Your wallet is credited only after an admin approves this deposit.
               Screenshots are stored privately.
             </span>
           </p>

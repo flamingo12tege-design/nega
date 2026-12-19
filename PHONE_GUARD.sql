@@ -216,24 +216,37 @@ before insert or update of status, type, user_id
 on public.wallet_ledger
 for each row execute function public.enforce_deposit_phone();
 
--- Only one pending recharge per member at a time.
+-- At most two recharge requests per member per day (EAT). Every recharge row
+-- created today counts, whatever its status, so a member cannot loop
+-- submit -> approve -> submit to slip past the daily cap. The advisory lock
+-- serializes concurrent submits from the same member so two requests sent at
+-- the same moment cannot both pass the count.
 create or replace function public.enforce_single_pending_recharge()
 returns trigger
 language plpgsql
 security definer
 set search_path = public
 as $phone$
+declare
+  v_today_requests integer;
 begin
-  if new.type = 'recharge' and new.status = 'pending' and (
+  if new.type = 'recharge' and new.status = 'pending' then
+    perform pg_advisory_xact_lock(
+      hashtext('deposit_daily_limit:' || new.user_id::text)
+    );
+
     select count(*)
+      into v_today_requests
     from public.wallet_ledger l
     where l.user_id = new.user_id
       and l.type = 'recharge'
-      and l.status = 'pending'
       and l.id <> new.id
-  ) >= 2
-  then
-    raise exception 'Another recharge is already awaiting review. Maximum 2 pending deposits allowed per member.';
+      and (l.created_at at time zone 'Africa/Addis_Ababa')::date
+          = (now() at time zone 'Africa/Addis_Ababa')::date;
+
+    if v_today_requests >= 2 then
+      raise exception 'You can submit at most 2 deposit requests per day. Try again tomorrow.';
+    end if;
   end if;
   return new;
 end;

@@ -1921,21 +1921,27 @@ function Page({
   }, [selectedUserId]);
 
   useEffect(() => {
-    const channel = supabase.channel("admin_recharge_updates");
-
-    channel.on(
-      "postgres_changes",
-      { event: "*", schema: "public", table: "recharges" },
-      (payload) => {
-        console.log("Change received!", payload);
-        // Handle the change payload, e.g., by refetching data or updating state
-      },
-    );
-
-    channel.subscribe();
+    // Pending deposits live in wallet_ledger, not a "recharges" table. Refresh
+    // the review queue whenever a recharge row changes (realtime is optional —
+    // the focus/poll refresh below still covers installs without it).
+    const channel = supabase
+      .channel("admin_pending_recharges")
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "wallet_ledger",
+          filter: "type=eq.recharge",
+        },
+        () => {
+          void loadPendingRecharges();
+        },
+      )
+      .subscribe();
 
     return () => {
-      channel.unsubscribe();
+      void supabase.removeChannel(channel);
     };
   }, []);
 
@@ -2182,9 +2188,9 @@ function Page({
                     },
                     {
                       i: ReceiptText,
-                      l: "Failed verifications",
+                      l: "Deposit attempts",
                       v: verificationLogs.length.toLocaleString(),
-                      s: "Recent rejected attempts",
+                      s: "Review log · nothing auto-credited",
                       tint: "bg-tint-rose",
                       to: "transactions" as Tab,
                       targetTab: "deposits" as TxTab,
@@ -2252,9 +2258,9 @@ function Page({
                   </p>
                   <div className="mt-3 divide-y rounded-xl bg-surface px-3 text-sm">
                     <div className="flex items-center justify-between gap-2 py-2">
-                      <span>Recruitment bonus · direct</span>
+                      <span>Recruitment bonus · direct (by package)</span>
                       <span className="font-bold text-primary">
-                        {referral.recruitmentBonusPercent}%
+                        200 / 500 / 1,000 / 1,500 ETB
                       </span>
                     </div>
                     <div className="flex items-center justify-between gap-2 py-2">
@@ -3750,10 +3756,13 @@ function Page({
                 <div className="rounded-2xl bg-card p-4 shadow-card">
                   <div className="flex items-center justify-between gap-3 px-4 py-3">
                     <div>
-                      <p className="font-bold text-primary">Failed deposits</p>
+                      <p className="font-bold text-primary">
+                        Deposit attempts &amp; rejected requests
+                      </p>
                       <p className="mt-1 text-xs text-muted-foreground">
-                        Rejected or unverifiable CBE payments, including failed
-                        verification attempts. Nothing here was credited.
+                        Deposit requests sent for admin review and requests that
+                        were rejected before reaching the review queue. Nothing
+                        here was credited.
                       </p>
                     </div>
                     <button

@@ -24,7 +24,10 @@ export function NoticeModal({ onDismiss }: { onDismiss: () => void }) {
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" aria-hidden="true" />
+      <div
+        className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+        aria-hidden="true"
+      />
 
       <div
         role="dialog"
@@ -41,7 +44,10 @@ export function NoticeModal({ onDismiss }: { onDismiss: () => void }) {
           <X className="h-4 w-4" />
         </button>
 
-        <h2 id="notice-title" className="text-center text-2xl font-extrabold tracking-tight">
+        <h2
+          id="notice-title"
+          className="text-center text-2xl font-extrabold tracking-tight"
+        >
           Notice
         </h2>
 
@@ -54,13 +60,15 @@ export function NoticeModal({ onDismiss }: { onDismiss: () => void }) {
         <div className="mt-4 space-y-3 text-center">
           <p className="text-lg font-extrabold">Welcome to CAS!</p>
           <p className="text-sm leading-6 text-muted-foreground">
-            CAS brings quality home appliances to Ethiopian families — pick a package, earn daily
-            income and invite friends to grow your team.
+            CAS brings quality home appliances to Ethiopian families — pick a
+            package, earn daily income and invite friends to grow your team.
           </p>
 
           <div className="space-y-1.5 text-sm font-bold">
             <p>Daily Income: {rewardRules.dailyReturnPercent}%</p>
-            <p>Referral Commission: {referralRules.recruitmentBonusPercent}%</p>
+            <p>
+              Direct Referral Bonus: ETB 200 / 500 / 1,000 / 1,500 by package
+            </p>
             <p className="text-muted-foreground">Team Daily: {commission}</p>
           </div>
 

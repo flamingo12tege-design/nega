@@ -207,7 +207,8 @@ const submitVerifiedRechargeFn = createServerFn({ method: "POST" }).handler(
     };
 
     // Create the pending ledger row. The database still enforces phone, amount
-    // range, whole birr, proof presence, one pending row and unique reference.
+    // range, whole birr, proof presence, the 2-per-day request cap and the
+    // unique transaction reference.
     const { data: inserted, error: insertError } = await supabaseAdmin
       .from("wallet_ledger")
       .insert({
@@ -226,18 +227,19 @@ const submitVerifiedRechargeFn = createServerFn({ method: "POST" }).handler(
       const duplicate = /duplicate|unique|already used/i.test(
         insertError?.message ?? "",
       );
-      const alreadyPending = /already awaiting review/i.test(
-        insertError?.message ?? "",
-      );
+      const dailyLimit =
+        /at most 2 deposit requests per day|already awaiting review/i.test(
+          insertError?.message ?? "",
+        );
       const message = duplicate
         ? "This transaction reference was already used"
-        : alreadyPending
-          ? "You already have a deposit waiting for review"
+        : dailyLimit
+          ? "You have reached the limit of 2 deposit requests per day. Try again tomorrow."
           : (insertError?.message ?? "Deposit request failed");
       await logFailure(message);
       return {
         ok: false,
-        outcome: duplicate || alreadyPending ? "rejected" : "error",
+        outcome: duplicate || dailyLimit ? "rejected" : "error",
         message,
       };
     }

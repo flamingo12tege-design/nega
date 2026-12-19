@@ -19,7 +19,7 @@ const steps = [
   "Enter an amount and tap Recharge.",
   "Send it to the CBE account shown on the next screen.",
   "Submit a screenshot or the SMS transaction number.",
-  "Your wallet is credited after the payment is verified.",
+  "Your wallet is credited after an admin approves your deposit.",
 ];
 
 function Page() {

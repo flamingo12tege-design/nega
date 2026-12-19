@@ -84,6 +84,8 @@ set search_path = public
 as $$
 declare
   generated_member_id text;
+  raw_referral text;
+  safe_referral text;
   v_phone text;
 begin
   -- Direct Supabase signups are not trusted: reject accounts without a valid
@@ -113,6 +115,24 @@ begin
     generated_member_id := 'CAS-' || lpad(floor(random() * 900000 + 100000)::text, 6, '0');
   end loop;
 
+  -- Only store an invitation code that belongs to an existing member. This
+  -- matches VALIDATE_REFERRAL_CODE.sql so running either file in any order
+  -- keeps the same protection.
+  raw_referral := nullif(
+    upper(regexp_replace(coalesce(new.raw_user_meta_data->>'referral_code', ''), '[^a-zA-Z0-9]', '', 'g')),
+    ''
+  );
+
+  if raw_referral is not null and exists (
+    select 1
+    from public.profiles p
+    where upper(regexp_replace(coalesce(p.member_id, ''), '[^a-zA-Z0-9]', '', 'g')) = raw_referral
+  ) then
+    safe_referral := raw_referral;
+  else
+    safe_referral := null;
+  end if;
+
   insert into public.profiles (
     id,
     member_id,
@@ -127,11 +147,12 @@ begin
     v_phone,
     'user',
     0,
-    new.raw_user_meta_data->>'referral_code'
+    safe_referral
   )
   on conflict (id) do update set
     member_id = excluded.member_id,
-    phone = coalesce(excluded.phone, public.profiles.phone);
+    phone = coalesce(excluded.phone, public.profiles.phone),
+    referral_code = coalesce(public.profiles.referral_code, excluded.referral_code);
 
   return new;
 end;
@@ -398,8 +419,6 @@ begin
   if not found then
     raise exception 'Recharge already processed or not found';
   end if;
-
-  values (auth.uid(), 'reject_recharge', 'wallet_ledger', p_ledger_id::text, '{}'::jsonb);
 end;
 $$;
 
