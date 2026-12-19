@@ -3053,7 +3053,6 @@ function Page({
                 <div className="mt-4 grid gap-3 sm:grid-cols-2">
                   {(
                     [
-                      ["recruit", "Recruitment bonus · direct (%)"],
                       ["level1", "Daily commission · A-Level (%)"],
                       ["level2", "Daily commission · B-Level (%)"],
                       ["level3", "Daily commission · C-Level (%)"],
@@ -3072,6 +3071,16 @@ function Page({
                       />
                     </label>
                   ))}
+                  <div className="rounded-xl border bg-surface px-4 py-2.5">
+                    <p className="text-sm font-semibold">
+                      Recruitment bonus · fixed by package
+                    </p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      1,300 → 200 · 4,200 → 500 · 12,500 → 1,000 · 18,000 →
+                      1,500 ETB. Paid once the recruit's deposit and package are
+                      approved.
+                    </p>
+                  </div>
                 </div>
                 <p className="mt-3 text-xs text-muted-foreground">
                   Rules: {rewardRules.packageDurationDays}-day payout cap per

@@ -8,8 +8,10 @@
 --      claim and no VIP gate, whatever the inviter's or recruit's VIP level.
 --   3) team_commission_earned() / team_commission_paid() -> reporting only.
 --   4) A one-time backfill for claims made before this trigger existed.
---   5) handle_recruitment_bonus() trigger -> pays the inviter 10% once when a
---      direct recruit's package is approved.
+--   5) handle_recruitment_bonus() trigger -> pays the inviter a fixed bonus
+--      (200 / 500 / 1,000 / 1,500 ETB) once a direct recruit's package is
+--      approved. The recruit must have an approved deposit first, so signing up
+--      or a free admin activation never pays.
 --
 -- Every credit names the member it came from, for example:
 --   Team commission · CAS-299233 (A-Level 8% of ETB 575)
@@ -322,7 +324,11 @@ create trigger on_daily_income_award_team
   after insert on public.wallet_ledger
   for each row execute function public.award_team_commission();
 
--- One-time 10% reward to the inviter when a direct recruit's package is approved.
+-- One-time invite reward to the inviter when a direct recruit's package is
+-- approved. Fixed amounts by package price:
+--   ETB 1,300 -> 200 | 4,200 -> 500 | 12,500 -> 1,000 | 18,000 -> 1,500
+-- The recruit must have a real approved deposit: a free/admin activation with
+-- no deposit pays nothing, and signup alone never pays.
 create or replace function public.handle_recruitment_bonus()
 returns trigger
 language plpgsql
@@ -331,14 +337,29 @@ set search_path = public
 as $rb$
 declare
   v_inviter_id uuid;
-  v_rate numeric;
+  v_price numeric;
   v_bonus numeric;
-  v_base numeric;
 begin
   if lower(coalesce(new.status, '')) not in ('approved', 'completed') then
     return new;
   end if;
   if tg_op = 'UPDATE' and lower(coalesce(old.status, '')) in ('approved', 'completed') then
+    return new;
+  end if;
+
+  -- Paid only after the recruit actually deposited and the deposit was
+  -- approved. Free invites / admin-only activations never pay.
+  if not exists (
+    select 1
+    from public.wallet_ledger d
+    where d.user_id = new.user_id
+      and lower(coalesce(d.type, '')) in ('recharge', 'deposit')
+      and lower(coalesce(d.status, '')) in (
+        'completed', 'complete', 'approved', 'success', 'successful',
+        'verified', 'confirmed', 'paid'
+      )
+      and d.amount > 0
+  ) then
     return new;
   end if;
 
@@ -354,29 +375,49 @@ begin
     return new;
   end if;
 
-  v_rate := coalesce((select value::numeric from public.platform_settings where key = 'invite_reward_percent'), 10);
-  -- Older rows may not carry an amount, so fall back to the package price.
-  v_base := coalesce(
-    nullif(new.amount, 0),
-    (select pk.price from public.packages pk where pk.id = new.package_id)
+  -- Package price is the bonus base; older rows without an amount fall back.
+  v_price := coalesce(
+    (select pk.price from public.packages pk where pk.id = new.package_id),
+    nullif(new.amount, 0)
   );
-  v_bonus := round(coalesce(v_base, 0) * v_rate / 100);
+
+  v_bonus := case
+    when v_price = 1300 then 200
+    when v_price = 4200 then 500
+    when v_price = 12500 then 1000
+    when v_price = 18000 then 1500
+    else 0
+  end;
+
   if v_bonus <= 0 then
+    return new;
+  end if;
+
+  -- One invite reward per approved purchase.
+  if exists (
+    select 1
+    from public.wallet_ledger l
+    where l.user_id = v_inviter_id
+      and l.type = 'recruitment_bonus'
+      and l.reference_id = new.id
+  ) then
     return new;
   end if;
 
   insert into public.wallet_ledger (
     user_id, amount, type, status, reference_id, description
   ) values (
-    v_inviter_id, v_bonus, 'recruitment_bonus', 'completed', new.id, 'Invite reward'
-  )
-  on conflict do nothing;
+    v_inviter_id,
+    v_bonus,
+    'recruitment_bonus',
+    'completed',
+    new.id,
+    format('Invite reward · ETB %s package', trim_scale(v_price))
+  );
 
-  if found then
-    update public.profiles
-    set wallet_balance = coalesce(wallet_balance, 0) + v_bonus
-    where id = v_inviter_id;
-  end if;
+  update public.profiles
+  set wallet_balance = coalesce(wallet_balance, 0) + v_bonus
+  where id = v_inviter_id;
 
   return new;
 end;

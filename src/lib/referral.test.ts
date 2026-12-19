@@ -20,9 +20,12 @@ const member = (
 });
 
 describe("recruitment bonus", () => {
-  it("pays 6% of a job/package price", () => {
-    expect(recruitmentBonus(600, 6)).toBe(36);
-    expect(recruitmentBonus(2000, 6)).toBe(120);
+  it("pays fixed amounts by package price", () => {
+    expect(recruitmentBonus(1300)).toBe(200);
+    expect(recruitmentBonus(4200)).toBe(500);
+    expect(recruitmentBonus(12500)).toBe(1000);
+    expect(recruitmentBonus(18000)).toBe(1500);
+    expect(recruitmentBonus(999)).toBe(0);
   });
 
   it("pays only for active direct (level 1) recruits", () => {
@@ -31,7 +34,7 @@ describe("recruitment bonus", () => {
         level: 1 as const,
         vip: 1,
         status: "Active" as const,
-        packagePrice: 2000,
+        packagePrice: 1300,
       },
       {
         level: 2 as const,
@@ -46,7 +49,7 @@ describe("recruitment bonus", () => {
         packagePrice: 800,
       },
     ];
-    expect(recruitmentBonusTotal(candidates, 6)).toBe(120);
+    expect(recruitmentBonusTotal(candidates)).toBe(200);
   });
 
   it("pays whatever the recruit's VIP level", () => {
@@ -55,10 +58,10 @@ describe("recruitment bonus", () => {
         level: 1 as const,
         vip: 3,
         status: "Active" as const,
-        packagePrice: 5000,
+        packagePrice: 18000,
       },
     ];
-    expect(recruitmentBonusTotal(candidates, 6)).toBe(300);
+    expect(recruitmentBonusTotal(candidates)).toBe(1500);
   });
 });
 

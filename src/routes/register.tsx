@@ -173,21 +173,9 @@ function Page() {
         await supabase.rpc("claim_registration_bonus");
       }
 
-      // Auto-credit the inviter's referral bonus when a new member signs up
-      // with a valid invitation code. The bonus is based on the recruit's
-      // first approved package price and will be applied when the recruit
-      // activates a package (see setTeamMemberStatus in store.ts).
-      if (signedIn && referralCode) {
-        try {
-          await supabase.rpc("apply_referral_bonus_on_signup", {
-            p_new_member_id: data.user.id,
-            p_referral_code: referralCode,
-          });
-        } catch (error) {
-          // Best-effort; do not block account creation if the RPC fails.
-          console.error("Referral bonus auto-credit failed", error);
-        }
-      }
+      // The inviter's referral bonus is NOT paid at signup. It is paid once the
+      // recruit's deposit is approved and they buy a package, by the
+      // handle_recruitment_bonus() trigger on `purchases`.
 
       if (!signedIn) {
         toast.success("Account created", {

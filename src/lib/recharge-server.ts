@@ -186,7 +186,8 @@ const submitVerifiedRechargeFn = createServerFn({ method: "POST" }).handler(
       return {
         ok: false,
         outcome: "error",
-        message: "Deposits are temporarily unavailable. Please try again later.",
+        message:
+          "Deposits are temporarily unavailable. Please try again later.",
       };
     }
 

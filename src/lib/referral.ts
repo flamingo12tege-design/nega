@@ -5,6 +5,16 @@
 // so the helpers below estimate a day where every member claims in full.
 export type ReferralLevel = 1 | 2 | 3;
 
+/** Admin-editable rates, persisted in the in-memory store. */
+export type ReferralSettings = {
+  /** Legacy field kept for stored settings; recruitment bonus is fixed by package now. */
+  recruitmentBonusPercent: number;
+  /** Daily commission on a downline member's daily income, for levels 1/2/3. */
+  dailyCommissionPercentByLevel: [number, number, number];
+};
+
+export const round2 = (n: number) => Math.round(n * 100) / 100;
+
 /** Fixed one-time bonus amounts per package price. */
 export const BONUS_BY_PACKAGE = new Map([
   [1300, 200],
@@ -18,9 +28,7 @@ export const recruitmentBonus = (packagePrice: number) =>
   BONUS_BY_PACKAGE.get(packagePrice) ?? 0;
 
 /** Recruitment bonus total for a list of candidates. */
-export const recruitmentBonusTotal = (
-  members: RecruitmentCandidate[],
-) =>
+export const recruitmentBonusTotal = (members: RecruitmentCandidate[]) =>
   round2(
     members.reduce((sum, member) => {
       if (member.level !== 1 || member.status !== "Active") return sum;
@@ -41,6 +49,21 @@ export const isCommissionable = (
 /** Highest tier number from a list. */
 export const highestTier = (tiers: number[]) =>
   tiers.reduce((max, tier) => Math.max(max, tier), 0);
+
+export const teamCommissionTotal = (
+  members: CommissionMember[],
+  percents: [number, number, number],
+  durationDays: number,
+) =>
+  round2(
+    members.reduce((sum, member) => {
+      if (!isCommissionable(member, durationDays)) return sum;
+      return (
+        sum +
+        dailyCommission(member.dailyIncome, percents[member.level - 1] ?? 0)
+      );
+    }, 0),
+  );
 
 /** Commission member type. */
 export type CommissionMember = {

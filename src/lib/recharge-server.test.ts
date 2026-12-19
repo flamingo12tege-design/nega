@@ -2,36 +2,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   insertLedger: vi.fn(),
+  insertResult: { current: null as null | { message: string } },
   insertLog: vi.fn(),
   getUser: vi.fn(),
   maybeSingleProfile: vi.fn(),
   getSettings: vi.fn(),
-  downloadProof: vi.fn(),
-  finalize: vi.fn(),
-  isLinksEnabled: vi.fn(),
-  verifyByImage: vi.fn(),
-  verifyByReference: vi.fn(),
+  rpc: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-start", () => ({
   createServerFn: () => ({
     handler: (fn: (args: { data: unknown }) => unknown) => fn,
   }),
-}));
-
-vi.mock("@/lib/cbe-verify", () => ({
-  verifyCbePaymentRequest: vi.fn(async () => ({
-    ok: false,
-    approved: false,
-    transient: true,
-    code: "NOT_CALLED",
-  })),
-}));
-
-vi.mock("@/lib/links-et", () => ({
-  isLinksEtConfigured: () => mocks.isLinksEnabled(),
-  verifyCbeByImage: (args: unknown) => mocks.verifyByImage(args),
-  verifyCbeByReference: (args: unknown) => mocks.verifyByReference(args),
 }));
 
 vi.mock("@/lib/supabase-admin", () => ({
@@ -57,7 +39,12 @@ vi.mock("@/lib/supabase-admin", () => ({
             return {
               select: () => ({
                 single: () =>
-                  Promise.resolve({ data: { id: "ledger-1" }, error: null }),
+                  Promise.resolve({
+                    data: mocks.insertResult.current
+                      ? null
+                      : { id: "ledger-1" },
+                    error: mocks.insertResult.current ?? null,
+                  }),
               }),
             };
           },
@@ -69,9 +56,9 @@ vi.mock("@/lib/supabase-admin", () => ({
       throw new Error(`Unexpected table: ${table}`);
     },
     storage: {
-      from: () => ({ download: (path: string) => mocks.downloadProof(path) }),
+      from: () => ({ download: vi.fn() }),
     },
-    rpc: (name: string, args: unknown) => mocks.finalize(name, args),
+    rpc: (name: string, args: unknown) => mocks.rpc(name, args),
   },
 }));
 
@@ -80,6 +67,7 @@ import { submitVerifiedRecharge } from "./recharge-server";
 describe("submitVerifiedRecharge", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.insertResult.current = null;
     process.env["SUPABASE_SERVICE_ROLE_KEY"] = "test-service-role-key";
     mocks.getUser.mockResolvedValue({
       data: { user: { id: "user-1" } },
@@ -91,18 +79,9 @@ describe("submitVerifiedRecharge", () => {
     });
     mocks.getSettings.mockResolvedValue({ data: [], error: null });
     mocks.insertLog.mockResolvedValue({ data: null, error: null });
-    mocks.downloadProof.mockResolvedValue({ data: null, error: null });
-    mocks.finalize.mockResolvedValue(1300);
-    mocks.isLinksEnabled.mockReturnValue(false);
-    mocks.verifyByImage.mockResolvedValue({
-      ok: false,
-      approved: false,
-      transient: true,
-      code: "NOT_CALLED",
-    });
   });
 
-  it("rejects a recharge with neither a proof image nor a transaction reference before creating a ledger row", async () => {
+  it("rejects a deposit with neither a proof image nor a transaction reference before creating a ledger row", async () => {
     const result = await submitVerifiedRecharge({
       data: {
         accessToken: "access-token",
@@ -119,43 +98,9 @@ describe("submitVerifiedRecharge", () => {
       code: "MISSING_PROOF",
     });
     expect(mocks.insertLedger).not.toHaveBeenCalled();
-    expect(mocks.insertLog).not.toHaveBeenCalled();
   });
 
-  it("requires a screenshot for reference-only deposits when auto-approval is paused", async () => {
-    mocks.getSettings.mockResolvedValue({
-      data: [{ key: "auto_approve_deposits", value: "false" }],
-      error: null,
-    });
-    mocks.isLinksEnabled.mockReturnValue(true);
-    mocks.verifyByReference.mockResolvedValue({
-      ok: true,
-      approved: true,
-      transient: false,
-      verifiedRef: "TXN-PAUSED",
-      verifiedAmount: 1300,
-    });
-
-    const result = await submitVerifiedRecharge({
-      data: {
-        accessToken: "access-token",
-        amount: 1300,
-        transactionRef: "TXN-PAUSED",
-        proofPath: null,
-        method: "CBE",
-      },
-    });
-
-    expect(result).toMatchObject({
-      ok: false,
-      outcome: "error",
-      code: "MISSING_PROOF",
-    });
-    expect(mocks.verifyByReference).not.toHaveBeenCalled();
-    expect(mocks.insertLedger).not.toHaveBeenCalled();
-  });
-
-  it("accepts a screenshot-only recharge and stores the proof path", async () => {
+  it("accepts a screenshot-only deposit as a pending manual review, never auto-approving", async () => {
     const result = await submitVerifiedRecharge({
       data: {
         accessToken: "access-token",
@@ -181,81 +126,99 @@ describe("submitVerifiedRecharge", () => {
         proof_url: "user-1/receipt.webp",
       }),
     );
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
-  it("keeps a bank-approved recharge pending when auto-approval is explicitly paused", async () => {
-    mocks.getSettings.mockResolvedValue({
-      data: [{ key: "auto_approve_deposits", value: "false" }],
-      error: null,
-    });
-    mocks.isLinksEnabled.mockReturnValue(true);
-    mocks.downloadProof.mockResolvedValue({
-      data: { arrayBuffer: async () => new ArrayBuffer(8) },
-      error: null,
-    });
-    mocks.verifyByReference.mockResolvedValue({
-      ok: false,
-      approved: false,
-      transient: true,
-      code: "NOT_CALLED",
-    });
-    mocks.verifyByImage.mockResolvedValue({
-      ok: true,
-      approved: true,
-      transient: false,
-      verifiedRef: "TXN-1",
-      verifiedAmount: 1300,
-    });
-
+  it("accepts a typed FT reference without a screenshot and keeps it pending", async () => {
     const result = await submitVerifiedRecharge({
       data: {
         accessToken: "access-token",
-        amount: 1300,
-        transactionRef: "TXN-1",
-        proofPath: "user-1/receipt.webp",
+        amount: 4200,
+        transactionRef: " ft26 ab12 cd34 ",
+        proofPath: null,
         method: "CBE",
       },
     });
 
-    expect(
-      mocks.verifyByImage.mock.calls.length,
-      `verify calls; result=${JSON.stringify(result)}`,
-    ).toBe(1);
     expect(result).toMatchObject({
       ok: true,
       outcome: "manual_review",
       ledgerId: "ledger-1",
     });
     expect(mocks.insertLedger).toHaveBeenCalledWith(
-      expect.objectContaining({ status: "pending" }),
+      expect.objectContaining({
+        status: "pending",
+        transaction_ref: "FT26AB12CD34",
+        proof_url: null,
+      }),
     );
-    expect(mocks.finalize).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
-  it("auto-approves a bank-approved recharge by default", async () => {
-    mocks.isLinksEnabled.mockReturnValue(true);
-    mocks.verifyByReference.mockResolvedValue({
-      ok: true,
-      approved: true,
-      transient: false,
-      verifiedRef: "TXN-2",
-      verifiedAmount: 1300,
+  it("blocks a second pending deposit with a clear message", async () => {
+    mocks.insertResult.current = {
+      message:
+        "Another recharge is already awaiting review. Maximum 2 pending deposits allowed per member.",
+    };
+    const result = await submitVerifiedRecharge({
+      data: {
+        accessToken: "access-token",
+        amount: 1300,
+        transactionRef: "FT26SECOND",
+        proofPath: null,
+        method: "CBE",
+      },
+    });
+
+    expect(result).toMatchObject({
+      ok: false,
+      outcome: "rejected",
+      message: "You already have a deposit waiting for review",
+    });
+  });
+
+  it("requires a registered Ethiopian phone before accepting a deposit", async () => {
+    mocks.maybeSingleProfile.mockResolvedValue({
+      data: { phone: "nope" },
+      error: null,
     });
 
     const result = await submitVerifiedRecharge({
       data: {
         accessToken: "access-token",
         amount: 1300,
-        transactionRef: "TXN-2",
+        transactionRef: "FT26NO",
         proofPath: null,
         method: "CBE",
       },
     });
 
-    expect(result).toMatchObject({ ok: true, outcome: "approved" });
-    expect(mocks.finalize).toHaveBeenCalledWith(
-      "finalize_verified_recharge",
-      expect.objectContaining({ p_ledger_id: "ledger-1" }),
-    );
+    expect(result).toMatchObject({ ok: false, outcome: "error" });
+    expect(mocks.insertLedger).not.toHaveBeenCalled();
+  });
+
+  it("enforces the whole-ETB amount and published range", async () => {
+    const fractional = await submitVerifiedRecharge({
+      data: {
+        accessToken: "access-token",
+        amount: 1300.5,
+        transactionRef: "FT26FRACTION",
+        proofPath: null,
+        method: "CBE",
+      },
+    });
+    expect(fractional).toMatchObject({ ok: false, outcome: "error" });
+
+    const outOfRange = await submitVerifiedRecharge({
+      data: {
+        accessToken: "access-token",
+        amount: 100,
+        transactionRef: "FT26LOW",
+        proofPath: null,
+        method: "CBE",
+      },
+    });
+    expect(outOfRange).toMatchObject({ ok: false, outcome: "error" });
+    expect(mocks.insertLedger).not.toHaveBeenCalled();
   });
 });

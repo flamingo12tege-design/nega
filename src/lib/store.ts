@@ -140,8 +140,7 @@ export const commissionDue = (s: State) =>
     rewardRules.packageDurationDays,
   );
 
-export const recruitmentDue = (s: State) =>
-  recruitmentBonusTotal(s.team, s.referral.recruitmentBonusPercent);
+export const recruitmentDue = (s: State) => recruitmentBonusTotal(s.team);
 
 /** One hook for pages that need the live referral settings, team and computed rewards. */
 export const useReferral = () => {
@@ -163,10 +162,7 @@ export const useReferral = () => {
     commissionClaims,
     recruitmentCredits,
     commissionClaimedToday: commissionClaims.some((c) => c.date === todayKey()),
-    recruitmentBonus: recruitmentBonusTotal(
-      team,
-      settings.recruitmentBonusPercent,
-    ),
+    recruitmentBonus: recruitmentBonusTotal(team),
     dailyCommission: teamCommissionTotal(
       team,
       settings.dailyCommissionPercentByLevel,
