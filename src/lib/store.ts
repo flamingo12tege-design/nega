@@ -383,10 +383,7 @@ export const actions = {
         member.level === 1 &&
         !s.recruitmentCredits.some((c) => c.member === name);
       if (!canPay) return { ...s, team };
-      const amount = recruitmentBonus(
-        member.packagePrice,
-        s.referral.recruitmentBonusPercent,
-      );
+      const amount = recruitmentBonus(member.packagePrice);
       const credit: RecruitmentCredit = {
         id: crypto.randomUUID(),
         member: name,
