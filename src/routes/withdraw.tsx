@@ -11,7 +11,7 @@ import {
   Timer,
 } from "lucide-react";
 import { etb } from "@/lib/format";
-import { rewardRules, withdrawalMinimumForTier } from "@/lib/mock-data";
+import { rewardRules } from "@/lib/mock-data";
 import { actions, useStore } from "@/lib/store";
 import { PageHeader } from "@/components/cas/AppShell";
 import { MoneyForm } from "@/components/cas/MoneyForm";
@@ -236,7 +236,6 @@ function Page() {
   const wallet = useSupabaseWallet();
   const payoutAccount = useStore((s) => s.payoutAccount);
   const payoutAccountName = useStore((s) => s.payoutAccountName);
-  const packages = useStore((s) => s.packages);
   const settings = usePlatformSettings(["payout_name_required_from"]);
   const nameRequiredFrom = settings.data?.["payout_name_required_from"] ?? null;
   const nameRequired = payoutNameRequired(nameRequiredFrom);
@@ -275,7 +274,7 @@ function Page() {
           supabase.rpc("withdraw_eligibility"),
           supabase
             .from("purchases")
-            .select("status,created_at,package_id")
+            .select("status,created_at")
             .eq("user_id", userId),
         ]);
 
@@ -332,19 +331,6 @@ function Page() {
           (r) => r.type === "withdrawal" && /pending|completed/i.test(r.status),
         )
         .reduce((sum, r) => sum + Math.abs(r.amount), 0);
-      const tierByPackage = new Map(
-        packages.map((p) => [String(p.id), Number(p.tier) || 0]),
-      );
-      const highestTier = approved.reduce(
-        (max, p) =>
-          Math.max(
-            max,
-            tierByPackage.get(
-              String((p as { package_id?: string }).package_id ?? ""),
-            ) ?? 0,
-          ),
-        0,
-      );
       setEligibility({
         has_package: investedAt !== null,
         // The fallback cannot see the grandfather rule reliably, so do not
@@ -356,14 +342,14 @@ function Page() {
           0,
           Math.min(earned - reserved, Number(wallet.balance) || 0),
         ),
-        min_amount: withdrawalMinimumForTier(highestTier),
+        min_amount: rewardRules.minimumWithdrawal,
       });
     };
     void load();
     return () => {
       active = false;
     };
-  }, [userId, wallet.ledger.length, wallet.balance, packages]);
+  }, [userId, wallet.ledger.length, wallet.balance]);
 
   const available = eligibility?.available ?? 0;
   const minAmount = eligibility?.min_amount ?? rewardRules.minimumWithdrawal;

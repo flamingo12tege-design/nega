@@ -13,11 +13,12 @@
 -- package cannot be requested again.
 -- Withdrawals use fixed whole-ETB amounts only:
 -- 200, 1500, 3000, 8000, 15000, 40000, 100000.
--- The minimum for a member is also set by their highest ACTIVE VIP package:
--- VIP1 200, VIP2 1500, VIP3 3000, VIP4 8000, VIP5 15000, VIP6 40000,
--- VIP7+ 100000. No in-between/custom amounts are accepted. A 10% whole-birr
--- fee is retained by CAS; the member receives net. No withdrawals on Sunday,
--- 3:00 AM - 11:00 PM EAT only, once/day.
+-- The minimum is ETB 200 for EVERY VIP level. A member can take the small
+-- ETB 200 withdrawal each day (once per day), or choose a larger fixed amount
+-- such as ETB 1,500 as soon as their withdrawable income covers it. No
+-- in-between/custom amounts are accepted. A 10% whole-birr fee is retained by
+-- CAS; the member receives net. No withdrawals on Sunday, 3:00 AM -
+-- 11:00 PM EAT only, once/day.
 --
 -- Direct client INSERTs into wallet_ledger for withdrawals are blocked: every
 -- request must go through request_withdrawal(), so the eligibility checks
@@ -202,52 +203,6 @@ $active_now$;
 
 revoke all on function public.has_active_package(uuid) from public;
 
--- Minimum withdrawal grows with the highest ACTIVE VIP package the member
--- holds. VIP8+ uses the top amount. Members with no active package fall back to
--- the global minimum; request_withdrawal() still requires an active package.
-create or replace function public.withdrawal_minimum_for(p_user_id uuid)
-returns numeric
-language sql
-stable
-security definer
-set search_path = public
-as $wmin$
-  select coalesce((
-    select case least(greatest(pk.tier, 1), 7)
-      when 1 then 200
-      when 2 then 1500
-      when 3 then 3000
-      when 4 then 8000
-      when 5 then 15000
-      when 6 then 40000
-      else 100000
-    end
-    from public.purchases pu
-    join public.packages pk on pk.id = pu.package_id
-    where pu.user_id = p_user_id
-      and lower(coalesce(pu.status, '')) in ('approved', 'completed')
-      and (
-        select count(*)
-        from public.wallet_ledger wl
-        where wl.user_id = pu.user_id
-          and wl.type = 'daily_income'
-          and wl.reference_id::text = pu.id::text
-      ) < coalesce((
-        select nullif(value, '')::integer
-        from public.platform_settings
-        where key = 'recycle_duration_days'
-      ), 45)
-    order by pk.tier desc
-    limit 1
-  ), coalesce((
-    select nullif(value, '')::numeric
-    from public.platform_settings
-    where key = 'minimum_withdrawal_amount'
-  ), 200));
-$wmin$;
-
-revoke all on function public.withdrawal_minimum_for(uuid) from public;
-
 -- Per-member exception to the deposit requirement. Empty by default; a row is
 -- added by WITHDRAWAL_EXCEPTION.sql when an admin approved a package with no
 -- deposit and that one member must still be able to withdraw.
@@ -390,7 +345,10 @@ revoke all on function public.withdrawal_is_valid(uuid, numeric, timestamptz) fr
 
 -- 1) Eligibility summary used by the app. The return shape changed, so drop
 -- the old function first (create or replace cannot change the OUT columns).
+-- Drop the old eligibility function first so the per-VIP minimum helper it
+-- referenced can be removed too: the floor is ETB 200 for everyone now.
 drop function if exists public.withdraw_eligibility();
+drop function if exists public.withdrawal_minimum_for(uuid);
 
 create or replace function public.withdraw_eligibility()
 returns table (
@@ -444,7 +402,7 @@ as $wd$
       (select total from earned_income) - (select total from outstanding_withdrawals),
       coalesce((select wallet_balance from public.profiles where id = auth.uid()), 0)
     )),
-    public.withdrawal_minimum_for(auth.uid());
+    coalesce((select nullif(value, '')::numeric from public.platform_settings where key = 'minimum_withdrawal_amount'), 200);
 $wd$;
 
 revoke all on function public.withdraw_eligibility() from public;
@@ -511,9 +469,14 @@ begin
     raise exception 'Authentication required';
   end if;
 
-  -- The minimum depends on the member's highest active VIP package; the
-  -- maximum is the largest fixed choice.
-  v_min := public.withdrawal_minimum_for(v_user_id);
+  -- Flat ETB 200 minimum for every VIP level; the maximum is the largest
+  -- fixed choice. Larger fixed choices (starting at 1,500) are available once
+  -- withdrawable income covers them.
+  v_min := coalesce((
+    select nullif(value, '')::numeric
+    from public.platform_settings
+    where key = 'minimum_withdrawal_amount'
+  ), 200);
   v_max := coalesce((
     select nullif(value, '')::numeric
     from public.platform_settings

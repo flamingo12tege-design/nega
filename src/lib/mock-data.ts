@@ -27,16 +27,10 @@ export type Appliance = {
   details: string[];
 };
 
-/** Minimum withdrawal by VIP tier; VIP8+ uses the top amount. */
-export const withdrawalMinimumsByTier = [
+/** Fixed payout choices; the ETB 200 minimum is the same for every VIP level. */
+export const withdrawalAmounts: readonly number[] = [
   200, 1500, 3000, 8000, 15000, 40000, 100000,
-] as const;
-
-export function withdrawalMinimumForTier(tier: number): number {
-  if (!Number.isFinite(tier) || tier < 1) return 200;
-  const index = Math.min(Math.floor(tier), withdrawalMinimumsByTier.length) - 1;
-  return withdrawalMinimumsByTier[index] ?? 200;
-}
+];
 
 export const rewardRules = {
   /** Daily income is ~4.6% of the package price, stored as whole birr (ETB 1,300 -> ETB 60/day). */
@@ -46,10 +40,10 @@ export const rewardRules = {
   minimumDeposit: 1300,
   /** Highest package price. Deposits above this are rejected by the database. */
   maximumDeposit: 300000,
-  /** Global floor; the live minimum rises with the member's highest active VIP tier. */
+  /** Flat minimum for every VIP level; members can also pick a larger fixed amount. */
   minimumWithdrawal: 200,
   /** Fixed payout choices only - members cannot enter an amount in between. */
-  withdrawalAmounts: withdrawalMinimumsByTier as readonly number[],
+  withdrawalAmounts,
   withdrawalFeePercent: 10,
   /** Recycle/payout window for each package: 45 daily claims. */
   packageDurationDays: 45,

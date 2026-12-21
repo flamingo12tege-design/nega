@@ -204,7 +204,11 @@ gates as (
         and x.type = 'withdrawal'
         and lower(coalesce(x.status, '')) in ('pending', 'completed')
     ), 0) as outstanding_withdrawals,
-    public.withdrawal_minimum_for(t.id) as withdrawal_minimum
+    coalesce((
+      select nullif(value, '')::numeric
+      from public.platform_settings
+      where key = 'minimum_withdrawal_amount'
+    ), 200) as withdrawal_minimum
   from target t
 )
 select
@@ -222,9 +226,9 @@ select
     case when not has_active_package
       then 'BLOCKED: no active package' end,
     case when earned_income - outstanding_withdrawals < withdrawal_minimum
-      then 'BLOCKED: withdrawable income below the ETB ' || withdrawal_minimum || ' minimum for this VIP level' end,
+      then 'BLOCKED: withdrawable income below the ETB ' || withdrawal_minimum || ' minimum' end,
     case when greatest(0, least(earned_income - outstanding_withdrawals, wallet_balance)) < withdrawal_minimum
-      then 'BLOCKED: wallet balance below the ETB ' || withdrawal_minimum || ' minimum for this VIP level' end
+      then 'BLOCKED: wallet balance below the ETB ' || withdrawal_minimum || ' minimum' end
   ) as gate_result
 from gates;
 
