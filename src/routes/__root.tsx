@@ -73,16 +73,23 @@ function NotFoundComponent() {
   );
 }
 
+/**
+ * Errors raised when a route's hashed JS chunk cannot be fetched (offline,
+ * deploy skew, edge 404/503). These always recover by reloading the page.
+ */
+const CHUNK_ERROR_PATTERN =
+  /failed to fetch dynamically imported module|error loading dynamically imported module|importing a module script failed|loading chunk [\w-]+ failed|unable to preload css/i;
+
+function isChunkLoadError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  return CHUNK_ERROR_PATTERN.test(message);
+}
+
 function ErrorComponent({ error, reset }: ErrorComponentProps) {
   console.error(error);
   const router = useRouter();
   // A stale tab can reference a hashed chunk removed by a newer deploy.
-  const errorMessage =
-    error instanceof Error ? error.message : String(error ?? "");
-  const isChunkError =
-    /failed to fetch dynamically imported module|importing a module script failed|loading chunk .* failed/i.test(
-      errorMessage,
-    );
+  const isChunkError = isChunkLoadError(error);
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
@@ -260,25 +267,44 @@ function RootComponent() {
   // matching assets instead of showing a "failed to fetch" page.
   useEffect(() => {
     const key = "cas-chunk-reload-at";
-    const onPreloadError = (event: Event) => {
-      event.preventDefault();
+    const reloadOnce = (): boolean => {
       let last = 0;
       try {
         last = Number(window.sessionStorage.getItem(key) ?? 0);
       } catch {
         // Storage can be unavailable in private mode; still allow one reload.
       }
-      if (Date.now() - last < 30_000) return;
+      if (Date.now() - last < 30_000) return false;
       try {
         window.sessionStorage.setItem(key, String(Date.now()));
       } catch {
         // Ignore storage failures.
       }
       window.location.reload();
+      return true;
+    };
+    const onPreloadError = (event: Event) => {
+      event.preventDefault();
+      reloadOnce();
+    };
+    const onError = (event: ErrorEvent) => {
+      const message =
+        event.error instanceof Error ? event.error.message : event.message;
+      if (message && CHUNK_ERROR_PATTERN.test(message)) reloadOnce();
+    };
+    const onRejection = (event: PromiseRejectionEvent) => {
+      if (!isChunkLoadError(event.reason)) return;
+      event.preventDefault();
+      reloadOnce();
     };
     window.addEventListener("vite:preloadError", onPreloadError);
-    return () =>
+    window.addEventListener("error", onError);
+    window.addEventListener("unhandledrejection", onRejection);
+    return () => {
       window.removeEventListener("vite:preloadError", onPreloadError);
+      window.removeEventListener("error", onError);
+      window.removeEventListener("unhandledrejection", onRejection);
+    };
   }, []);
 
   useEffect(() => {
