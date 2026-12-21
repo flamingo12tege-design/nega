@@ -279,7 +279,8 @@ export function MoneyForm({
 
           <div className="grid grid-cols-3 gap-2.5">
             {rewardRules.withdrawalAmounts.map((v) => {
-              const unavailable = max !== undefined && v > max;
+              const unavailable =
+                (max !== undefined && v > max) || v < minimumAmount;
               const selected = n === v;
               return (
                 <button

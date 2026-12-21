@@ -203,7 +203,8 @@ gates as (
       where x.user_id = t.id
         and x.type = 'withdrawal'
         and lower(coalesce(x.status, '')) in ('pending', 'completed')
-    ), 0) as outstanding_withdrawals
+    ), 0) as outstanding_withdrawals,
+    public.withdrawal_minimum_for(t.id) as withdrawal_minimum
   from target t
 )
 select
@@ -212,6 +213,7 @@ select
   has_active_package,
   earned_income,
   outstanding_withdrawals,
+  withdrawal_minimum,
   greatest(0, least(earned_income - outstanding_withdrawals, wallet_balance)) as available,
   wallet_balance,
   concat_ws(' · ',
@@ -219,10 +221,10 @@ select
       then 'BLOCKED: no verified deposit and no grandfathered package' end,
     case when not has_active_package
       then 'BLOCKED: no active package' end,
-    case when earned_income - outstanding_withdrawals < 200
-      then 'BLOCKED: withdrawable income below the ETB 200 minimum' end,
-    case when greatest(0, least(earned_income - outstanding_withdrawals, wallet_balance)) < 200
-      then 'BLOCKED: wallet balance below the ETB 200 minimum' end
+    case when earned_income - outstanding_withdrawals < withdrawal_minimum
+      then 'BLOCKED: withdrawable income below the ETB ' || withdrawal_minimum || ' minimum for this VIP level' end,
+    case when greatest(0, least(earned_income - outstanding_withdrawals, wallet_balance)) < withdrawal_minimum
+      then 'BLOCKED: wallet balance below the ETB ' || withdrawal_minimum || ' minimum for this VIP level' end
   ) as gate_result
 from gates;
 

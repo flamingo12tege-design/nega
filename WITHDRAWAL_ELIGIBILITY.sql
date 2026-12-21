@@ -12,10 +12,12 @@
 -- covered by the member's actual wallet balance, so income already spent on a
 -- package cannot be requested again.
 -- Withdrawals use fixed whole-ETB amounts only:
--- 200, 300, 500, 1000, 1500, 3000, 5000, 10000, 20000, 30000.
--- No in-between/custom amounts are accepted. A 10% whole-birr fee is retained
--- by CAS; the member receives net. No withdrawals on Sunday, 3:00 AM -
--- 11:00 PM EAT only, once/day.
+-- 200, 1500, 3000, 8000, 15000, 40000, 100000.
+-- The minimum for a member is also set by their highest ACTIVE VIP package:
+-- VIP1 200, VIP2 1500, VIP3 3000, VIP4 8000, VIP5 15000, VIP6 40000,
+-- VIP7+ 100000. No in-between/custom amounts are accepted. A 10% whole-birr
+-- fee is retained by CAS; the member receives net. No withdrawals on Sunday,
+-- 3:00 AM - 11:00 PM EAT only, once/day.
 --
 -- Direct client INSERTs into wallet_ledger for withdrawals are blocked: every
 -- request must go through request_withdrawal(), so the eligibility checks
@@ -113,13 +115,20 @@ create table if not exists public.platform_settings (
 insert into public.platform_settings (key, value)
 values
   ('minimum_withdrawal_amount', '200'),
-  ('maximum_withdrawal_amount', '30000')
+  ('maximum_withdrawal_amount', '100000')
+on conflict (key) do update
+  set value = excluded.value, updated_at = now();
+
+-- The fixed choices are canonical and must match
+-- rewardRules.withdrawalAmounts in the app.
+insert into public.platform_settings (key, value)
+values
+  ('withdrawal_fixed_amounts', '200,1500,3000,8000,15000,40000,100000')
 on conflict (key) do update
   set value = excluded.value, updated_at = now();
 
 insert into public.platform_settings (key, value)
 values
-  ('withdrawal_fixed_amounts', '200,300,500,1000,1500,3000,5000,10000,20000,30000'),
   ('withdrawal_fee_percent', '10')
 on conflict (key) do nothing;
 
@@ -192,6 +201,52 @@ as $active_now$
 $active_now$;
 
 revoke all on function public.has_active_package(uuid) from public;
+
+-- Minimum withdrawal grows with the highest ACTIVE VIP package the member
+-- holds. VIP8+ uses the top amount. Members with no active package fall back to
+-- the global minimum; request_withdrawal() still requires an active package.
+create or replace function public.withdrawal_minimum_for(p_user_id uuid)
+returns numeric
+language sql
+stable
+security definer
+set search_path = public
+as $wmin$
+  select coalesce((
+    select case least(greatest(pk.tier, 1), 7)
+      when 1 then 200
+      when 2 then 1500
+      when 3 then 3000
+      when 4 then 8000
+      when 5 then 15000
+      when 6 then 40000
+      else 100000
+    end
+    from public.purchases pu
+    join public.packages pk on pk.id = pu.package_id
+    where pu.user_id = p_user_id
+      and lower(coalesce(pu.status, '')) in ('approved', 'completed')
+      and (
+        select count(*)
+        from public.wallet_ledger wl
+        where wl.user_id = pu.user_id
+          and wl.type = 'daily_income'
+          and wl.reference_id::text = pu.id::text
+      ) < coalesce((
+        select nullif(value, '')::integer
+        from public.platform_settings
+        where key = 'recycle_duration_days'
+      ), 45)
+    order by pk.tier desc
+    limit 1
+  ), coalesce((
+    select nullif(value, '')::numeric
+    from public.platform_settings
+    where key = 'minimum_withdrawal_amount'
+  ), 200));
+$wmin$;
+
+revoke all on function public.withdrawal_minimum_for(uuid) from public;
 
 -- Per-member exception to the deposit requirement. Empty by default; a row is
 -- added by WITHDRAWAL_EXCEPTION.sql when an admin approved a package with no
@@ -389,7 +444,7 @@ as $wd$
       (select total from earned_income) - (select total from outstanding_withdrawals),
       coalesce((select wallet_balance from public.profiles where id = auth.uid()), 0)
     )),
-    coalesce((select nullif(value, '')::numeric from public.platform_settings where key = 'minimum_withdrawal_amount'), 200);
+    public.withdrawal_minimum_for(auth.uid());
 $wd$;
 
 revoke all on function public.withdraw_eligibility() from public;
@@ -431,11 +486,8 @@ declare
   v_deposit_status text;
   v_member_id text;
   v_hash text;
-  v_min numeric := coalesce((
-    select nullif(value, '')::numeric
-    from public.platform_settings
-    where key = 'minimum_withdrawal_amount'
-  ), 200);
+  v_min numeric;
+  v_max numeric;
   v_fee_percent numeric := coalesce((
     select nullif(value, '')::numeric
     from public.platform_settings
@@ -458,6 +510,15 @@ begin
   if v_user_id is null then
     raise exception 'Authentication required';
   end if;
+
+  -- The minimum depends on the member's highest active VIP package; the
+  -- maximum is the largest fixed choice.
+  v_min := public.withdrawal_minimum_for(v_user_id);
+  v_max := coalesce((
+    select nullif(value, '')::numeric
+    from public.platform_settings
+    where key = 'maximum_withdrawal_amount'
+  ), 100000);
 
   -- Serialize requests from the same member so two simultaneous calls cannot
   -- both pass the once/day and available-income checks. Read the real wallet
@@ -499,8 +560,11 @@ begin
   if v_amount <> floor(v_amount) then
     raise exception 'Withdrawal amount must be a whole ETB amount';
   end if;
-  if v_amount not in (200, 300, 500, 1000, 1500, 3000, 5000, 10000, 20000, 30000) then
-    raise exception 'Choose one of the fixed withdrawal amounts: 200, 300, 500, 1000, 1500, 3000, 5000, 10000, 20000 or 30000';
+  if v_amount not in (200, 1500, 3000, 8000, 15000, 40000, 100000) then
+    raise exception 'Choose one of the fixed withdrawal amounts: 200, 1500, 3000, 8000, 15000, 40000 or 100000';
+  end if;
+  if v_amount > v_max then
+    raise exception 'Maximum withdrawal is ETB %', v_max;
   end if;
 
   -- Withdrawal schedule: Monday-Saturday, 3:00 AM - 11:00 PM (EAT).
