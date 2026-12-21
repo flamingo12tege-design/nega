@@ -107,7 +107,7 @@ export function IncomeSuccessModal({
         <div className="relative overflow-hidden bg-[linear-gradient(180deg,#e9f9ef_0%,#f6fcf8_32%,#ffffff_58%)]">
           <div className="flex items-start px-5 pr-14 pt-5">
             <div>
-              <Logo className="h-9 mix-blend-multiply" />
+              <Logo className="h-9" />
               <p className="mt-1 text-[11px] font-semibold tracking-wide text-muted-foreground">
                 Make Your Home Better
               </p>
