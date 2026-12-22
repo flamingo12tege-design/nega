@@ -14,7 +14,8 @@
 reset role;
 
 with missing as (
-  select p.id, p.member_id, p.phone, p.payout_account, p.wallet_balance, p.created_at
+  select p.id, p.member_id, p.phone, p.payout_account, p.payout_account_name,
+         p.wallet_balance, p.created_at
   from public.profiles p
   where coalesce(btrim(p.payout_account), '') <> ''
     and coalesce(btrim(p.payout_account_name), '') = ''
