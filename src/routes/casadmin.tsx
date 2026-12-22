@@ -136,9 +136,18 @@ const ledgerTxType = (
   if (value === "withdrawal") return "Withdrawal";
   if (value === "purchase") return "Purchase";
   if (value === "adjustment") return "Adjustment";
+  if (value.includes("referral") || value.includes("recruit")) {
+    return "Recruitment bonus";
+  }
+  if (value.includes("registration")) return "Registration bonus";
+  if (value.includes("commission")) return "Team commission";
+  if (value.includes("task")) return "Task reward";
+  if (value.includes("income") || value.includes("pay")) return "Daily income";
   const label = String(description ?? "").toLowerCase();
   if (label.includes("registration")) return "Registration bonus";
-  if (label.includes("recruit")) return "Recruitment bonus";
+  if (label.includes("recruit") || label.includes("referral")) {
+    return "Recruitment bonus";
+  }
   if (label.includes("commission")) return "Team commission";
   if (label.includes("task")) return "Task reward";
   if (label.includes("income")) return "Daily income";

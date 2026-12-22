@@ -65,6 +65,12 @@ totals as (
           'referral_bonus', 'task_reward', 'commission', 'pay_income'
         )
     ), 0) as earned_income,
+    coalesce((
+      select sum(l.amount)
+      from public.wallet_ledger l
+      where l.user_id = t.id
+        and lower(coalesce(l.status, '')) = 'completed'
+    ), 0) as ledger_completed_net,
     (
       select count(*)
       from public.purchases pu
@@ -77,6 +83,8 @@ select
   t.member_id,
   t.phone,
   totals.wallet_balance,
+  totals.ledger_completed_net as ledger_completed_net,
+  totals.wallet_balance - totals.ledger_completed_net as wallet_minus_ledger,
   totals.completed_deposits,
   totals.paid_withdrawals,
   totals.pending_withdrawals,
