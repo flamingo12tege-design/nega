@@ -97,4 +97,14 @@ describe("CAS monthly salary structure", () => {
     const queries = readFileSync("src/lib/queries.ts", "utf8");
     expect(queries).toMatch(/credit_my_monthly_salary/);
   });
+
+  it("keeps a salary log on the member profile that admins can read", () => {
+    const admin = readFileSync("src/routes/casadmin.tsx", "utf8");
+    expect(admin).toMatch(/from\("monthly_salary_payouts"\)/);
+    expect(admin).toMatch(/Monthly salary/);
+    expect(admin).toMatch(/No monthly salary credited yet/);
+    // Members see their own rows; admins see everyone's.
+    const sql = readFileSync("MONTHLY_SALARY.sql", "utf8");
+    expect(sql).toMatch(/user_id = auth\.uid\(\) or public\.is_admin\(\)/);
+  });
 });

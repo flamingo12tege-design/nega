@@ -1534,13 +1534,14 @@ function Page({
         purchases: [],
         deposits: [],
         history: [],
+        salaryPayouts: [],
         joined: row.created_at,
       })),
     );
   };
 
   const loadMemberDetails = async (userId: string) => {
-    const [purchaseResult, ledgerResult] = await Promise.all([
+    const [purchaseResult, ledgerResult, salaryResult] = await Promise.all([
       supabase
         .from("purchases")
         .select("id,package_id,status,created_at")
@@ -1555,6 +1556,16 @@ function Page({
         .eq("user_id", userId)
         .order("created_at", { ascending: false })
         .limit(200),
+      // Monthly salary log (MONTHLY_SALARY.sql). Admins may read every row;
+      // a database without the table yet simply returns an error we ignore.
+      supabase
+        .from("monthly_salary_payouts")
+        .select(
+          "id,period_month,position_name,direct_active,subordinate_active,total_active,amount,created_at",
+        )
+        .eq("user_id", userId)
+        .order("period_month", { ascending: false })
+        .limit(24),
     ]);
 
     if (purchaseResult.error || ledgerResult.error) {
@@ -1611,9 +1622,24 @@ function Page({
       description: row.description ? String(row.description) : null,
     }));
 
+    const salaryPayouts: AdminUser["salaryPayouts"] = (
+      salaryResult.data ?? []
+    ).map((row) => ({
+      id: String(row.id),
+      period: String(row.period_month ?? "").slice(0, 7),
+      position: String(row.position_name ?? ""),
+      directActive: Number(row.direct_active) || 0,
+      subordinateActive: Number(row.subordinate_active) || 0,
+      totalActive: Number(row.total_active) || 0,
+      amount: Number(row.amount) || 0,
+      date: String(row.created_at ?? ""),
+    }));
+
     setMembers((current) =>
       current.map((user) =>
-        user.id === userId ? { ...user, purchases, deposits, history } : user,
+        user.id === userId
+          ? { ...user, purchases, deposits, history, salaryPayouts }
+          : user,
       ),
     );
   };
@@ -2654,6 +2680,41 @@ function Page({
                     )}
                     Activate package
                   </button>
+                </div>
+
+                <div className={card}>
+                  <p className="font-bold">Monthly salary</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    CAS salary structure credits, paid automatically once per
+                    month.
+                  </p>
+                  <div className="mt-3 divide-y">
+                    {selectedUser.salaryPayouts.length === 0 ? (
+                      <p className="py-3 text-sm text-muted-foreground">
+                        No monthly salary credited yet.
+                      </p>
+                    ) : (
+                      selectedUser.salaryPayouts.map((s) => (
+                        <div
+                          key={s.id}
+                          className="flex items-start justify-between gap-2 py-2 text-sm"
+                        >
+                          <span className="min-w-0">
+                            <span className="block truncate">
+                              {s.period} · {s.position}
+                            </span>
+                            <span className="block text-xs text-muted-foreground">
+                              A {s.directActive} · B+C {s.subordinateActive} ·
+                              total {s.totalActive} · credited {fmtDate(s.date)}
+                            </span>
+                          </span>
+                          <span className="shrink-0 font-bold text-success">
+                            +{etb(s.amount)}
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
                 </div>
 
                 <div className={card}>

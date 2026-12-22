@@ -336,4 +336,15 @@ export type AdminUser = {
     reference?: string | null;
     description?: string | null;
   }[];
+  /** CAS monthly salary credits (see MONTHLY_SALARY.sql). */
+  salaryPayouts: {
+    id: string;
+    period: string;
+    position: string;
+    directActive: number;
+    subordinateActive: number;
+    totalActive: number;
+    amount: number;
+    date: string;
+  }[];
 };
