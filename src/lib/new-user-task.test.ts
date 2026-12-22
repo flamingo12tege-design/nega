@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  freeTaskNextAmount,
   NEW_USER_TASK_AMOUNT,
   NEW_USER_TASK_DAYS,
   NEW_USER_TASK_REFERENCE,
@@ -150,6 +151,55 @@ describe("free new user task", () => {
     );
     expect(state.daysLeft).toBe(0);
     expect(state.claimable).toBe(false);
+  });
+
+  it("keeps welcome bonus + free task below the ETB 200 minimum without a package", () => {
+    // Old ETB 50 welcome bonus + three ETB 40 claims = 170, still below 200.
+    expect(
+      freeTaskNextAmount({
+        taskAmount: 40,
+        welcomeBonus: 50,
+        claimedTotal: 0,
+        hasInvestment: false,
+      }),
+    ).toBe(40);
+    // A higher task amount is trimmed so the total never reaches 200:
+    // 199 - 50 welcome - 80 already claimed = 69 left, not the full 80.
+    expect(
+      freeTaskNextAmount({
+        taskAmount: 80,
+        welcomeBonus: 50,
+        claimedTotal: 80,
+        hasInvestment: false,
+      }),
+    ).toBe(69);
+    // Nothing left once free credits are one birr below the minimum.
+    expect(
+      freeTaskNextAmount({
+        taskAmount: 40,
+        welcomeBonus: 50,
+        claimedTotal: 149,
+        hasInvestment: false,
+      }),
+    ).toBe(0);
+    // Once the member owns an approved package the full task amount applies.
+    expect(
+      freeTaskNextAmount({
+        taskAmount: 40,
+        welcomeBonus: 50,
+        claimedTotal: 149,
+        hasInvestment: true,
+      }),
+    ).toBe(40);
+  });
+
+  it("enforces the same cap inside claim_new_user_task()", () => {
+    const sql = readFileSync("NEW_USER_FREE_TASK.sql", "utf8");
+    expect(sql).toMatch(/v_min_withdrawal - 1 - v_free_before/);
+    expect(sql).toMatch(/l\.type = 'registration_bonus'/);
+    expect(sql).toMatch(/from public\.purchases pu/);
+    expect(sql).toMatch(/v_amount := least\(v_amount, v_free_cap\)/);
+    expect(sql).toMatch(/Free task limit reached/);
   });
 
   it("stays hidden without a usable created_at", () => {

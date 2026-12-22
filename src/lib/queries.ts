@@ -10,6 +10,7 @@ export const queryKeys = {
   dailyClaims: (userId: string) => ["daily-claims", userId] as const,
   newUserTaskClaims: (userId: string) =>
     ["new-user-task-claims", userId] as const,
+  freeTaskCredits: (userId: string) => ["free-task-credits", userId] as const,
   teamCommission: ["team-commission"] as const,
   luckyWheelSpins: (userId: string) => ["lucky-wheel-spins", userId] as const,
   luckyWheelJackpot: (userId: string) =>
@@ -162,7 +163,7 @@ export function useNewUserTaskClaims(userId: string | null) {
     queryFn: async () => {
       const { data } = await supabase
         .from("wallet_ledger")
-        .select("id,claim_date")
+        .select("id,claim_date,amount")
         .eq("user_id", userId!)
         .eq("type", "task_reward")
         .eq("reference_id", NEW_USER_TASK_REFERENCE)
@@ -171,7 +172,46 @@ export function useNewUserTaskClaims(userId: string | null) {
       return (data ?? []).map((row) => ({
         id: String(row.id),
         claim_date: row.claim_date ? String(row.claim_date) : null,
-      })) as { id: string; claim_date: string | null }[];
+        amount: Number(row.amount) || 0,
+      })) as { id: string; claim_date: string | null; amount: number }[];
+    },
+    staleTime: 30_000,
+    gcTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/**
+ * Completed free credits already in the wallet: the old welcome bonus and the
+ * free-task claims. Used to keep their sum below the ETB 200 withdrawal minimum
+ * until the member buys a package.
+ */
+export function useFreeTaskCreditTotals(userId: string | null) {
+  return useQuery({
+    queryKey: queryKeys.freeTaskCredits(userId ?? "anon"),
+    enabled: Boolean(userId),
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("wallet_ledger")
+        .select("type,reference_id,amount,status")
+        .eq("user_id", userId!)
+        .in("type", ["registration_bonus", "task_reward"])
+        .eq("status", "completed")
+        .limit(50);
+      let welcomeBonus = 0;
+      let taskClaimed = 0;
+      for (const row of data ?? []) {
+        const amount = Number(row.amount) || 0;
+        if (amount <= 0) continue;
+        if (row.type === "registration_bonus") welcomeBonus += amount;
+        else if (
+          row.type === "task_reward" &&
+          row.reference_id === NEW_USER_TASK_REFERENCE
+        ) {
+          taskClaimed += amount;
+        }
+      }
+      return { welcomeBonus, taskClaimed };
     },
     staleTime: 30_000,
     gcTime: 5 * 60_000,

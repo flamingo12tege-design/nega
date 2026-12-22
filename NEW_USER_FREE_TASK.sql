@@ -104,6 +104,10 @@ declare
   v_created timestamptz;
   v_claims int;
   v_today date := (now() at time zone 'Africa/Addis_Ababa')::date;
+  v_min_withdrawal numeric;
+  v_invested boolean;
+  v_free_before numeric;
+  v_free_cap numeric;
 begin
   if v_user_id is null then
     raise exception 'Authentication required';
@@ -147,6 +151,43 @@ begin
       and claim_date = v_today
   ) then
     raise exception 'Already claimed today';
+  end if;
+
+  -- Free credits (the old ETB 50 welcome bonus plus free-task claims) must
+  -- stay below the ETB 200 withdrawal minimum until the member invests in an
+  -- approved package. Members who already claimed the welcome bonus get their
+  -- next free-task payout trimmed to whatever still fits below the minimum.
+  select exists (
+    select 1
+    from public.purchases pu
+    where pu.user_id = v_user_id
+      and lower(coalesce(pu.status, '')) in ('approved', 'completed')
+  ) into v_invested;
+
+  if not coalesce(v_invested, false) then
+    v_min_withdrawal := coalesce((
+      select nullif(value, '')::numeric
+      from public.platform_settings
+      where key = 'minimum_withdrawal_amount'
+    ), 200);
+
+    select coalesce(sum(l.amount), 0)
+    into v_free_before
+    from public.wallet_ledger l
+    where l.user_id = v_user_id
+      and lower(coalesce(l.status, '')) = 'completed'
+      and (
+        l.type = 'registration_bonus'
+        or (l.type = 'task_reward' and l.reference_id = v_reference)
+      );
+
+    v_free_cap := v_min_withdrawal - 1 - v_free_before;
+    if v_free_cap <= 0 then
+      raise exception 'Free task limit reached. Buy a package to continue earning.';
+    end if;
+
+    -- Never pay more than what is left below the withdrawal minimum.
+    v_amount := least(v_amount, v_free_cap);
   end if;
 
   insert into public.wallet_ledger (

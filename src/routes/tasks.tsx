@@ -25,6 +25,7 @@ import {
 import { etb, fmtDate } from "@/lib/format";
 import { normalizeEthiopianPhone } from "@/lib/phone";
 import {
+  freeTaskNextAmount,
   NEW_USER_TASK_AMOUNT,
   NEW_USER_TASK_DAYS,
   newUserTaskState,
@@ -38,6 +39,7 @@ import { walletQueryKey } from "@/lib/use-supabase-wallet";
 import {
   queryKeys,
   useDailyClaims,
+  useFreeTaskCreditTotals,
   useNewUserTaskClaims,
   usePurchases,
   usePlatformSettings,
@@ -144,9 +146,11 @@ function Page() {
   // Free new user task: amount and window come from platform_settings.
   const profileQuery = useProfile(userId);
   const newTaskClaims = useNewUserTaskClaims(userId);
+  const freeCreditTotals = useFreeTaskCreditTotals(userId);
   const taskSettings = usePlatformSettings([
     "new_user_task_amount",
     "new_user_task_days",
+    "minimum_withdrawal_amount",
   ]);
   const taskSettingNumber = (key: string, fallback: number) => {
     const value = Number(taskSettings.data?.[key]);
@@ -163,6 +167,32 @@ function Page() {
     { amount: taskAmount, days: taskDays },
   );
   const [claimingTask, setClaimingTask] = useState(false);
+  const taskHasInvestment = (purchasesQuery.data ?? []).some((p) =>
+    /approved|completed/i.test(String(p.status ?? "")),
+  );
+  const taskWelcomeBonus = freeCreditTotals.data?.welcomeBonus ?? 0;
+  const taskClaimedTotal = freeCreditTotals.data?.taskClaimed ?? 0;
+  // Free credits (old welcome bonus + free task) must stay under the ETB 200
+  // withdrawal minimum until the member buys a package.
+  const taskMinimum = taskSettingNumber("minimum_withdrawal_amount", 200);
+  const taskNextAmount = freeTaskNextAmount({
+    taskAmount,
+    welcomeBonus: taskWelcomeBonus,
+    claimedTotal: taskClaimedTotal,
+    hasInvestment: taskHasInvestment,
+    minimumWithdrawal: taskMinimum,
+  });
+  const taskTotalPossible = taskHasInvestment
+    ? taskAmount * taskDays
+    : Math.max(
+        0,
+        Math.min(taskAmount * taskDays, taskMinimum - 1 - taskWelcomeBonus),
+      );
+  const taskLimitReached =
+    freeTask.visible &&
+    freeTask.daysLeft > 0 &&
+    !taskHasInvestment &&
+    taskNextAmount <= 0;
   const taskClaimedDays = Math.max(0, taskDays - freeTask.daysLeft);
   const taskProgress = Math.min(
     100,
@@ -183,7 +213,9 @@ function Page() {
         : freeTask.blockedSunday
           ? "No claim on Sunday"
           : freeTask.claimable
-            ? "Claim today"
+            ? taskNextAmount > 0
+              ? "Claim today"
+              : "Limit reached"
             : "Completed";
   const FreeTaskButtonIcon = claimingTask
     ? Loader2
@@ -351,6 +383,11 @@ function Page() {
         toast.error("Phone number required", {
           description: "Add a valid phone number to claim the free task.",
         });
+      } else if (/free task limit reached/i.test(message)) {
+        toast("Free task limit reached", {
+          description:
+            "Free credits stay below ETB 200 until you buy a package.",
+        });
       } else if (
         /could not find the function|does not exist|unknown function/i.test(
           message,
@@ -371,6 +408,9 @@ function Page() {
     if (userId) {
       void queryClient.invalidateQueries({
         queryKey: queryKeys.newUserTaskClaims(userId),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.freeTaskCredits(userId),
       });
       void queryClient.invalidateQueries({
         queryKey: queryKeys.profile(userId),
@@ -474,10 +514,14 @@ function Page() {
                   Day {freeTask.day} of {taskDays}
                 </p>
                 <p className="mt-0.5 break-words text-xs text-muted-foreground">
-                  {etb(taskAmount)} per day
+                  {taskLimitReached
+                    ? "Free task limit reached"
+                    : taskNextAmount !== taskAmount
+                      ? `${etb(taskNextAmount)} next claim`
+                      : `${etb(taskAmount)} per day`}
                 </p>
                 <p className="mt-1 text-sm font-extrabold text-accent">
-                  {etb(taskAmount * taskDays)} total
+                  {etb(taskTotalPossible)} total
                 </p>
               </div>
             </div>
@@ -511,6 +555,14 @@ function Page() {
               </p>
             ) : null}
 
+            {taskLimitReached && (
+              <p className="mt-3 rounded-xl bg-muted px-3 py-2 text-xs leading-5 text-muted-foreground">
+                Free credits (welcome bonus + free task) stay below the{" "}
+                {etb(taskMinimum)} withdrawal minimum until you buy a package.
+                Buy a package to keep earning the free task.
+              </p>
+            )}
+
             {freeTaskPhoneMissing && (
               <p className="mt-3 rounded-xl bg-tint-rose px-3 py-2 text-xs leading-5 text-destructive">
                 Your account needs a valid Ethiopian phone number to claim this
@@ -525,11 +577,14 @@ function Page() {
             <button
               type="button"
               disabled={
-                !freeTask.claimable || claimingTask || freeTaskPhoneMissing
+                !freeTask.claimable ||
+                claimingTask ||
+                freeTaskPhoneMissing ||
+                taskLimitReached
               }
               aria-label={
-                freeTask.claimable && !freeTaskPhoneMissing
-                  ? `Claim ${etb(taskAmount)} daily reward`
+                freeTask.claimable && !freeTaskPhoneMissing && !taskLimitReached
+                  ? `Claim ${etb(taskNextAmount)} daily reward`
                   : freeTaskLabel
               }
               onClick={() => void claimFreeTask()}

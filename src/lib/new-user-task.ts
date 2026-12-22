@@ -11,6 +11,41 @@ export const NEW_USER_TASK_REFERENCE = "f0000000-0000-4000-8000-000000000007";
 export type NewUserTaskClaim = { date: string | null };
 export type NewUserTaskRules = { amount: number; days: number };
 
+/** Fallback for the flat ETB 200 withdrawal minimum. */
+export const NEW_USER_FREE_CREDIT_MINIMUM = 200;
+
+/**
+ * Next free-task claim amount. Free credits (the old ETB 50 welcome bonus plus
+ * free-task claims) must stay below the ETB 200 withdrawal minimum until the
+ * member has an approved package. Once they invest, the full task amount
+ * applies. Mirrors claim_new_user_task() in NEW_USER_FREE_TASK.sql.
+ */
+export function freeTaskNextAmount({
+  taskAmount,
+  welcomeBonus,
+  claimedTotal,
+  hasInvestment,
+  minimumWithdrawal = NEW_USER_FREE_CREDIT_MINIMUM,
+}: {
+  taskAmount: number;
+  welcomeBonus: number;
+  claimedTotal: number;
+  hasInvestment: boolean;
+  minimumWithdrawal?: number;
+}): number {
+  if (hasInvestment) return taskAmount;
+  const remaining = Math.max(
+    0,
+    Math.floor(
+      minimumWithdrawal -
+        1 -
+        (Number(welcomeBonus) || 0) -
+        (Number(claimedTotal) || 0),
+    ),
+  );
+  return Math.max(0, Math.min(taskAmount, remaining));
+}
+
 export type NewUserTaskState = {
   /** The card renders only while the account is inside its 3-day window. */
   visible: boolean;
