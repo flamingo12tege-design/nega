@@ -73,9 +73,9 @@ select
     when lower(coalesce(l.type, '')) not in ('recharge', 'deposit')
       then 'Type is not recharge/deposit'
     when lower(coalesce(l.status, '')) = 'pending'
-      then 'Still pending — an admin must approve it'
+      then 'Still pending â€” an admin must approve it'
     when lower(coalesce(l.status, '')) = 'rejected'
-      then 'Rejected — this deposit will not count'
+      then 'Rejected â€” this deposit will not count'
     when lower(coalesce(l.status, '')) in (
       'completed', 'complete', 'approved', 'success', 'successful',
       'verified', 'confirmed', 'paid'
@@ -127,8 +127,8 @@ select
     when lower(coalesce(pu.status, '')) not in ('approved', 'completed')
       then 'Package not approved'
     when pu.created_at < (select at from cutoff)
-      then 'Approved before the cutoff — grandfathered'
-    else 'Approved after the cutoff — needs an approved deposit'
+      then 'Approved before the cutoff â€” grandfathered'
+    else 'Approved after the cutoff â€” needs an approved deposit'
   end as why
 from public.purchases pu
 join target t on t.id = pu.user_id
@@ -196,7 +196,7 @@ gates as (
         and lower(coalesce(l.type, '')) in (
           'daily_income', 'team_commission', 'recruitment_bonus',
           'referral_bonus', 'task_reward', 'commission', 'pay_income',
-          'lucky_wheel', 'adjustment'
+          'lucky_wheel', 'adjustment', 'monthly_salary'
         )
     ), 0) as earned_income,
     coalesce((
@@ -230,7 +230,7 @@ select
   withdrawal_minimum,
   greatest(0, least(earned_income - outstanding_withdrawals, wallet_balance - pending_withdrawals)) as available,
   wallet_balance,
-  concat_ws(' · ',
+  concat_ws(' Â· ',
     case when not has_verified_deposit
       then 'BLOCKED: no verified deposit and no grandfathered package' end,
     case when not has_active_package

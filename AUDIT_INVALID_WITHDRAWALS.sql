@@ -74,7 +74,7 @@ calc as (
         and lower(coalesce(l.type, '')) in (
           'daily_income', 'team_commission', 'recruitment_bonus',
           'referral_bonus', 'task_reward', 'commission', 'pay_income',
-          'lucky_wheel', 'adjustment'
+          'lucky_wheel', 'adjustment', 'monthly_salary'
         )
     ), 0) as earned_at_request,
     coalesce((
@@ -115,7 +115,7 @@ report as (
       )
       else null
     end as valid_now_pending,
-    concat_ws(' · ',
+    concat_ws(' Â· ',
       case when not c.has_deposit
         then 'No verified deposit or admin activation before request' end,
       case when not c.has_active_package
@@ -178,14 +178,14 @@ select
   reasons,
   case
     when status = 'pending' and valid_now_pending is false
-      then 'Reject — run REJECT_INVALID_WITHDRAWALS.sql'
+      then 'Reject â€” run REJECT_INVALID_WITHDRAWALS.sql'
     when valid_at_request and status = 'completed' then 'OK'
-    when valid_at_request and status = 'pending' then 'OK — still eligible'
-    when valid_at_request then 'OK — already rejected'
+    when valid_at_request and status = 'pending' then 'OK â€” still eligible'
+    when valid_at_request then 'OK â€” already rejected'
     when status = 'completed'
-      then 'Approved while ineligible — review payout'
+      then 'Approved while ineligible â€” review payout'
     when status = 'pending'
-      then 'Reject — run REJECT_INVALID_WITHDRAWALS.sql'
+      then 'Reject â€” run REJECT_INVALID_WITHDRAWALS.sql'
     else 'No action'
   end as suggested_action,
   id,

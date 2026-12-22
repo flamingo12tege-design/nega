@@ -95,7 +95,8 @@ set search_path = public
 as $guard$
 begin
   if lower(coalesce(new.type, '')) not in (
-    'daily_income', 'task_reward', 'withdrawal', 'purchase', 'gift_code'
+    'daily_income', 'task_reward', 'monthly_salary', 'withdrawal',
+    'purchase', 'gift_code'
   ) then
     return new;
   end if;

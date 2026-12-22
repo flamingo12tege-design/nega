@@ -315,6 +315,7 @@ function Page() {
         "pay_income",
         "lucky_wheel",
         "adjustment",
+        "monthly_salary",
       ]);
       const earned =
         investedAt === null

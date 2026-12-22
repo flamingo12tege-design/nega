@@ -15,7 +15,12 @@ import { rewardRules, type TeamMember } from "@/lib/mock-data";
 import { dailyCommission, type ReferralLevel } from "@/lib/referral";
 import { etb, fmtDate } from "@/lib/format";
 import { useReferral } from "@/lib/store";
-import { usePlatformSettings } from "@/lib/queries";
+import {
+  useMonthlySalaryStatus,
+  usePlatformSettings,
+  useSessionUser,
+} from "@/lib/queries";
+import { MONTHLY_SALARY_RANKS } from "@/lib/monthly-salary";
 import { supabase } from "@/lib/supabase";
 import { PageHeader, Section } from "@/components/cas/AppShell";
 
@@ -69,6 +74,10 @@ type ReferralTree = {
 };
 
 function Page() {
+  const { userId } = useSessionUser();
+  const monthlySalaryQuery = useMonthlySalaryStatus(userId);
+  const salary = monthlySalaryQuery.data ?? null;
+  const salaryRank = Number(salary?.rank_no ?? 0);
   const [origin, setOrigin] = useState("");
   const [levelTab, setLevelTab] = useState<1 | 2 | 3>(1);
   const [myCode, setMyCode] = useState("");
@@ -436,6 +445,130 @@ function Page() {
             income. Tap Claim to move it into your wallet — nothing is added
             automatically.
           </p>
+        </div>
+      </Section>
+
+      <Section title="Monthly salary">
+        <div className="overflow-hidden rounded-2xl bg-card shadow-card">
+          <div className="p-4 sm:p-5">
+            {salary ? (
+              <>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-muted-foreground">
+                      Your position
+                    </p>
+                    <p className="mt-1 text-2xl font-extrabold tracking-tight text-primary">
+                      {salary.position_name || "Not qualified yet"}
+                    </p>
+                    <p className="mt-1 text-3xl font-extrabold tabular-nums text-primary">
+                      {etb(Number(salary.amount) || 0)}
+                      <span className="text-xs font-semibold text-muted-foreground">
+                        {" "}
+                        / month
+                      </span>
+                    </p>
+                  </div>
+                  <span className="shrink-0 rounded-full bg-success/15 px-2.5 py-1 text-[11px] font-bold text-success">
+                    Auto-credited
+                  </span>
+                </div>
+
+                <div className="mt-4 grid grid-cols-3 gap-2">
+                  {[
+                    {
+                      l: "Direct active (A)",
+                      v: Number(salary.direct_active) || 0,
+                    },
+                    {
+                      l: "Subordinate (B + C)",
+                      v: Number(salary.subordinate_active) || 0,
+                    },
+                    { l: "Total active", v: Number(salary.total_active) || 0 },
+                  ].map(({ l, v }) => (
+                    <div
+                      key={l}
+                      className="rounded-xl bg-muted/60 px-2 py-2.5 text-center"
+                    >
+                      <p className="text-[10px] font-semibold uppercase leading-tight tracking-wide text-muted-foreground">
+                        {l}
+                      </p>
+                      <p className="mt-1 text-lg font-extrabold tabular-nums text-primary">
+                        {v}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+
+                <p className="mt-3 flex items-start gap-1.5 rounded-xl bg-muted px-3 py-2 text-xs text-muted-foreground">
+                  <Wallet className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  {salary.already_credited
+                    ? `${salary.period} salary of ${etb(Number(salary.credited_amount) || 0)} is already in your wallet - available to withdraw.`
+                    : salary.credited
+                      ? `This month's salary (${etb(Number(salary.credited_amount) || 0)}) was just added to your wallet.`
+                      : "Credited automatically once each month when your active team reaches a position - no claim needed. Once credited it is immediately available to withdraw."}
+                </p>
+              </>
+            ) : (
+              <p className="rounded-xl bg-muted px-3 py-2 text-xs text-muted-foreground">
+                {monthlySalaryQuery.isLoading
+                  ? "Checking your active team..."
+                  : "Monthly salary status is not available yet."}
+              </p>
+            )}
+
+            <div className="mt-4 overflow-x-auto rounded-xl border border-muted">
+              <table className="w-full min-w-[560px] text-left text-xs">
+                <thead className="bg-primary text-primary-foreground">
+                  <tr>
+                    <th className="px-3 py-2 font-bold">No.</th>
+                    <th className="px-3 py-2 font-bold">Position</th>
+                    <th className="px-3 py-2 text-center font-bold">Level A</th>
+                    <th className="px-3 py-2 text-center font-bold">
+                      Level B + C
+                    </th>
+                    <th className="px-3 py-2 text-center font-bold">
+                      Total active
+                    </th>
+                    <th className="px-3 py-2 text-right font-bold">
+                      Monthly salary
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-muted">
+                  {MONTHLY_SALARY_RANKS.map((r) => (
+                    <tr
+                      key={r.rank}
+                      className={
+                        r.rank === salaryRank
+                          ? "bg-accent/15 font-bold"
+                          : undefined
+                      }
+                    >
+                      <td className="px-3 py-2 tabular-nums">{r.rank}</td>
+                      <td className="px-3 py-2">{r.position}</td>
+                      <td className="px-3 py-2 text-center tabular-nums">
+                        {r.direct > 0 ? r.direct : "-"}
+                      </td>
+                      <td className="px-3 py-2 text-center tabular-nums">
+                        {r.subordinate > 0 ? r.subordinate : "-"}
+                      </td>
+                      <td className="px-3 py-2 text-center tabular-nums">
+                        {r.total}
+                      </td>
+                      <td className="px-3 py-2 text-right tabular-nums">
+                        {etb(r.salary)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
+              Only team members with an active package count. The highest
+              qualified position pays once per calendar month.
+            </p>
+          </div>
         </div>
       </Section>
 

@@ -55,7 +55,7 @@ begin
           'recharge', 'deposit', 'withdrawal', 'purchase', 'adjustment',
           'daily_income', 'team_commission', 'referral_bonus',
           'recruitment_bonus', 'commission', 'pay_income',
-          'registration_bonus', 'task_reward', 'lucky_wheel', 'gift_code'
+          'registration_bonus', 'task_reward', 'lucky_wheel', 'monthly_salary', 'gift_code'
         )
       );
   end if;

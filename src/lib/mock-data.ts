@@ -262,6 +262,7 @@ export type TxType =
   | "Task reward"
   | "Daily income"
   | "Lucky wheel"
+  | "Monthly salary"
   | "Purchase"
   | "Deposit"
   | "Withdrawal"

@@ -68,7 +68,7 @@ begin
           'recharge', 'deposit', 'withdrawal', 'purchase', 'adjustment',
           'daily_income', 'team_commission', 'referral_bonus',
           'recruitment_bonus', 'commission', 'pay_income',
-          'registration_bonus', 'task_reward', 'lucky_wheel', 'gift_code'
+          'registration_bonus', 'task_reward', 'lucky_wheel', 'monthly_salary', 'gift_code'
         )
       );
   end if;
@@ -365,7 +365,7 @@ as $valid$
       and lower(coalesce(l.type, '')) in (
         'daily_income', 'team_commission', 'recruitment_bonus',
         'referral_bonus', 'task_reward', 'commission', 'pay_income',
-        'lucky_wheel', 'adjustment'
+        'lucky_wheel', 'adjustment', 'monthly_salary'
       )
   ),
   outstanding as (
@@ -430,7 +430,7 @@ as $wd$
       and lower(coalesce(l.type, '')) in (
         'daily_income', 'team_commission', 'recruitment_bonus',
         'referral_bonus', 'task_reward', 'commission', 'pay_income',
-        'lucky_wheel', 'adjustment'
+        'lucky_wheel', 'adjustment', 'monthly_salary'
       )
   ),
   outstanding_withdrawals as (
@@ -635,7 +635,7 @@ begin
       and lower(coalesce(l.type, '')) in (
         'daily_income', 'team_commission', 'recruitment_bonus',
         'referral_bonus', 'task_reward', 'commission', 'pay_income',
-        'lucky_wheel', 'adjustment'
+        'lucky_wheel', 'adjustment', 'monthly_salary'
       )
   ), 0);
 
@@ -723,7 +723,7 @@ begin
     'withdrawal',
     'pending',
     format(
-      'CBE withdrawal to %s%s via %s · Fee ETB %s · Payout ETB %s',
+      'CBE withdrawal to %s%s via %s Â· Fee ETB %s Â· Payout ETB %s',
       v_account,
       -- Only stamp the name when one is on file, so a grace-period request
       -- does not carry a fake holder name into the admin queue.

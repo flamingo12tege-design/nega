@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
 import { NEW_USER_TASK_REFERENCE } from "./new-user-task";
+import type { MonthlySalaryStatus } from "./monthly-salary";
 
 export const queryKeys = {
   session: ["auth-session"] as const,
@@ -11,6 +12,8 @@ export const queryKeys = {
   newUserTaskClaims: (userId: string) =>
     ["new-user-task-claims", userId] as const,
   freeTaskCredits: (userId: string) => ["free-task-credits", userId] as const,
+  monthlySalaryStatus: (userId: string) =>
+    ["monthly-salary-status", userId] as const,
   teamCommission: ["team-commission"] as const,
   luckyWheelSpins: (userId: string) => ["lucky-wheel-spins", userId] as const,
   luckyWheelJackpot: (userId: string) =>
@@ -333,5 +336,26 @@ export function useLuckyWheelJackpot(userId: string | null) {
     staleTime: 5 * 60_000,
     gcTime: 30 * 60_000,
     refetchOnWindowFocus: false,
+  });
+}
+
+/**
+ * CAS Monthly Salary Structure (see MONTHLY_SALARY.sql). Calling this query
+ * invokes credit_my_monthly_salary(), so opening the app both checks the
+ * member's active team and auto-credits this month's salary when qualified.
+ */
+export function useMonthlySalaryStatus(userId: string | null) {
+  return useQuery({
+    queryKey: queryKeys.monthlySalaryStatus(userId ?? "anon"),
+    enabled: Boolean(userId),
+    queryFn: async (): Promise<MonthlySalaryStatus | null> => {
+      const { data, error } = await supabase.rpc("credit_my_monthly_salary");
+      if (error) return null;
+      return (data as MonthlySalaryStatus | null) ?? null;
+    },
+    staleTime: 30_000,
+    gcTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
+    retry: false,
   });
 }

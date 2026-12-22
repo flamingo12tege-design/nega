@@ -136,6 +136,7 @@ const ledgerTxType = (
   if (value === "withdrawal") return "Withdrawal";
   if (value === "purchase") return "Purchase";
   if (value === "adjustment") return "Adjustment";
+  if (value.includes("salary")) return "Monthly salary";
   if (value.includes("lucky")) return "Lucky wheel";
   if (value.includes("referral") || value.includes("recruit")) {
     return "Recruitment bonus";
@@ -145,6 +146,7 @@ const ledgerTxType = (
   if (value.includes("task")) return "Task reward";
   if (value.includes("income") || value.includes("pay")) return "Daily income";
   const label = String(description ?? "").toLowerCase();
+  if (label.includes("salary")) return "Monthly salary";
   if (label.includes("lucky wheel")) return "Lucky wheel";
   if (label.includes("registration")) return "Registration bonus";
   if (label.includes("recruit") || label.includes("referral")) {

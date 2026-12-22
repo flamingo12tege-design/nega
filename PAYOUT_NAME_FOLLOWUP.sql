@@ -54,7 +54,7 @@ stats as (
         and lower(coalesce(l.type, '')) in (
           'daily_income', 'team_commission', 'recruitment_bonus',
           'referral_bonus', 'task_reward', 'commission', 'pay_income',
-          'lucky_wheel', 'adjustment'
+          'lucky_wheel', 'adjustment', 'monthly_salary'
         )
     ), 0) as earned_income,
     exists (

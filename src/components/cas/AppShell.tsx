@@ -8,6 +8,16 @@ import {
   UserRound,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import { useEffect, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { etb } from "@/lib/format";
+import {
+  queryKeys,
+  useMonthlySalaryStatus,
+  useSessionUser,
+} from "@/lib/queries";
+import { walletQueryKey } from "@/lib/use-supabase-wallet";
 import { useFreeTaskClaimable } from "@/lib/use-free-task";
 import { Logo } from "./Logo";
 
@@ -63,8 +73,40 @@ export function AppShell({ children }: { children: ReactNode }) {
         {children}
       </main>
       {!isProductDetail && <BottomNav active={active} />}
+      {!bare && <MonthlySalaryAutoCredit />}
     </div>
   );
+}
+
+/**
+ * Automatically credits this month's CAS monthly salary when the signed-in
+ * member qualifies (see MONTHLY_SALARY.sql) and refreshes their wallet.
+ */
+function MonthlySalaryAutoCredit() {
+  const { userId } = useSessionUser();
+  const queryClient = useQueryClient();
+  const status = useMonthlySalaryStatus(userId);
+  const notified = useRef<string | null>(null);
+
+  useEffect(() => {
+    const data = status.data;
+    if (!userId || !data?.credited) return;
+    const key = `${data.period}:${data.credited_amount}`;
+    if (notified.current === key) return;
+    notified.current = key;
+    toast.success(
+      `Monthly salary credited: ${etb(Number(data.credited_amount) || 0)}`,
+      {
+        description: `${data.credited_position ?? data.position_name ?? "Team"} salary added to your wallet.`,
+      },
+    );
+    void queryClient.invalidateQueries({ queryKey: walletQueryKey });
+    void queryClient.invalidateQueries({
+      queryKey: queryKeys.profile(userId),
+    });
+  }, [status.data, userId, queryClient]);
+
+  return null;
 }
 
 function BottomNav({ active }: { active: (to: string) => boolean }) {

@@ -48,11 +48,12 @@ describe("withdrawal SQL", () => {
     expect(sql).toMatch(/v_balance - v_pending/);
   });
 
-  it("counts free-task, lucky wheel and admin adjustment credits once a package is active", () => {
+  it("counts free-task, lucky wheel, monthly salary and admin adjustment credits once a package is active", () => {
     // The list is repeated for eligibility, the validity re-check and the
     // request RPC itself.
     expect(
-      (sql.match(/'lucky_wheel', 'adjustment'/g) ?? []).length,
+      (sql.match(/'lucky_wheel', 'adjustment', 'monthly_salary'/g) ?? [])
+        .length,
     ).toBeGreaterThanOrEqual(3);
     // Credits claimed before the package (e.g. the free task) must count too.
     expect(sql).not.toMatch(/l\.created_at >= (?:fp|fi)\.invested_at/);
@@ -66,7 +67,7 @@ describe("withdrawal SQL", () => {
     expect(sql).toMatch(/add constraint wallet_ledger_type_allowed/);
     expect(sql).toMatch(/'daily_income', 'team_commission'/);
     expect(sql).toMatch(
-      /'registration_bonus', 'task_reward', 'lucky_wheel', 'gift_code'/,
+      /'registration_bonus', 'task_reward', 'lucky_wheel', 'monthly_salary', 'gift_code'/,
     );
   });
 });

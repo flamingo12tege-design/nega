@@ -36,20 +36,22 @@ function Page() {
         type:
           row.type === "daily_income"
             ? "Daily income"
-            : row.type === "team_commission"
-              ? "Team commission"
-              : row.type === "referral_bonus" ||
-                  row.type === "recruitment_bonus"
-                ? "Referral bonus"
-                : row.type === "withdrawal"
-                  ? "Withdrawal"
-                  : row.type === "lucky_wheel"
-                    ? "Lucky wheel"
-                    : row.type === "adjustment"
-                      ? "Adjustment"
-                      : row.type === "task_reward"
-                        ? "Task reward"
-                        : "Wallet transaction",
+            : row.type === "monthly_salary"
+              ? "Monthly salary"
+              : row.type === "team_commission"
+                ? "Team commission"
+                : row.type === "referral_bonus" ||
+                    row.type === "recruitment_bonus"
+                  ? "Referral bonus"
+                  : row.type === "withdrawal"
+                    ? "Withdrawal"
+                    : row.type === "lucky_wheel"
+                      ? "Lucky wheel"
+                      : row.type === "adjustment"
+                        ? "Adjustment"
+                        : row.type === "task_reward"
+                          ? "Task reward"
+                          : "Wallet transaction",
         note:
           row.type === "team_commission" || row.type === "recruitment_bonus"
             ? (row.description ?? "")
@@ -85,9 +87,9 @@ function Page() {
         </div>
         <p className="mt-3 rounded-xl bg-muted p-3 text-xs text-muted-foreground">
           Withdrawals need an active package. While it is active, daily income,
-          team commission, referrals, free-task rewards, lucky wheel wins and
-          admin adjustments are withdrawable. Deposits and welcome credits stay
-          in your wallet.
+          team commission, referrals, free-task rewards, lucky wheel wins,
+          monthly salary and admin adjustments are withdrawable. Deposits and
+          welcome credits stay in your wallet.
         </p>
       </div>
       <Section title="My Purchases">
