@@ -331,6 +331,9 @@ function Page() {
           (r) => r.type === "withdrawal" && /pending|completed/i.test(r.status),
         )
         .reduce((sum, r) => sum + Math.abs(r.amount), 0);
+      const pendingOnly = ledgerRef.current
+        .filter((r) => r.type === "withdrawal" && /pending/i.test(r.status))
+        .reduce((sum, r) => sum + Math.abs(r.amount), 0);
       setEligibility({
         has_package: investedAt !== null,
         // The fallback cannot see the grandfather rule reliably, so do not
@@ -340,7 +343,10 @@ function Page() {
         pending: reserved,
         available: Math.max(
           0,
-          Math.min(earned - reserved, Number(wallet.balance) || 0),
+          Math.min(
+            earned - reserved,
+            (Number(wallet.balance) || 0) - pendingOnly,
+          ),
         ),
         min_amount: rewardRules.minimumWithdrawal,
       });

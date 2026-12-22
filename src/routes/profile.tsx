@@ -316,7 +316,7 @@ function WalletStats({
         <div className="relative flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-primary-foreground/60">
-              Available balance
+              Wallet balance
             </p>
             <p className="mt-1 break-words text-[26px] font-extrabold leading-tight tracking-tight tabular-nums">
               {etb(Math.round(wallet.balance))}
