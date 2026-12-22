@@ -1,12 +1,11 @@
--- Disable the ETB 50 registration welcome bonus
--- Run this once in the Supabase SQL Editor. Safe to re-run.
+-- Registration "welcome bonus" is OFF - there is no signup cash bonus.
+-- Run this once in the Supabase SQL Editor if it was never run. Safe to re-run.
 --
--- New members no longer receive the free welcome bonus. The original claim
--- function stays in place (sleeping) below an early return guard, so it can
--- be re-enabled later with a single UPDATE — no code change or deploy.
+-- New members get nothing at signup. Their starting reward is the 3-day free
+-- task (ETB 40/day = ETB 120 total) from NEW_USER_FREE_TASK.sql.
 --
--- To re-enable: update public.platform_settings set value = 'true' where key = 'registration_bonus_enabled';
--- To disable again: update public.platform_settings set value = 'false' where key = 'registration_bonus_enabled';
+-- The old claim function stays in place but returns 0 immediately, so no
+-- wallet credit or ledger row can ever be created by it.
 
 reset role;
 
@@ -16,10 +15,11 @@ create table if not exists public.platform_settings (
   updated_at timestamptz not null default now()
 );
 
--- Seed only when missing: re-running never overwrites an admin's choice.
+-- Always force the switch off, even if an older run left it enabled.
 insert into public.platform_settings (key, value)
 values ('registration_bonus_enabled', 'false')
-on conflict (key) do nothing;
+on conflict (key) do update
+set value = 'false', updated_at = now();
 
 -- Phone-gate helpers (also defined in REGISTRATION_BONUS.sql / PHONE_GUARD.sql).
 create or replace function public.normalized_ethiopian_phone(p_phone text)

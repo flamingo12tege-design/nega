@@ -79,7 +79,7 @@ function Page() {
         </div>
         <p className="mt-3 rounded-xl bg-muted p-3 text-xs text-muted-foreground">
           Only income earned after your first approved package is withdrawable.
-          Deposits, gifts and welcome credits stay outside withdrawal
+          Deposits, gifts and promotional credits stay outside withdrawal
           eligibility.
         </p>
       </div>

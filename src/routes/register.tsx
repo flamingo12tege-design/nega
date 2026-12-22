@@ -167,11 +167,8 @@ function Page() {
       const signedIn = Boolean(data.session);
 
       // handle_new_user() owns the profile row using the auth metadata above.
-      // The welcome bonus RPC stays in place but sleeps (returns 0) unless an
-      // admin enables it — see DISABLE_REGISTRATION_BONUS.sql.
-      if (signedIn) {
-        await supabase.rpc("claim_registration_bonus");
-      }
+      // There is no signup cash bonus. New members earn through the 3-day free
+      // task instead (ETB 40/day, ETB 120 total), so nothing is credited here.
 
       // The inviter's referral bonus is NOT paid at signup. It is paid once the
       // recruit's deposit is approved and they buy a package, by the

@@ -35,8 +35,6 @@ export const withdrawalAmounts: readonly number[] = [
 export const rewardRules = {
   /** Daily income is ~4.6% of the package price, stored as whole birr (ETB 1,300 -> ETB 60/day). */
   dailyReturnPercent: 4.6,
-  /** ETB 50 welcome credit, payable once per new member. */
-  registrationBonus: 50,
   minimumDeposit: 1300,
   /** Highest package price. Deposits above this are rejected by the database. */
   maximumDeposit: 300000,

@@ -8,7 +8,7 @@ const TELEGRAM_GROUP = "https://t.me/CAS_Official_Channel03";
 
 /**
  * Daily announcement popup shown on app open (dashboard load).
- * Shares the portal/dialog pattern with WelcomeModal but is scheduled by
+ * Shares the portal/dialog pattern with the removed welcome popup but is scheduled by
  * notice.ts so it returns once per day instead of only for new members.
  */
 export function NoticeModal({ onDismiss }: { onDismiss: () => void }) {

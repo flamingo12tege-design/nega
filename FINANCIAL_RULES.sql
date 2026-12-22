@@ -19,8 +19,9 @@ insert into public.platform_settings (key, value) values
   ('daily_return_percent', '4.6'),
   ('recycle_duration_days', '45'),
   ('package_duration_days', '45'),
-  -- Welcome / deposits / withdrawals.
-  ('registration_bonus_amount', '50'),
+  -- Deposits / withdrawals. There is no signup welcome bonus; new members use
+  -- the 3-day free task (ETB 40/day, ETB 120 total) instead.
+  ('registration_bonus_enabled', 'false'),
   ('minimum_deposit_amount', '1300'),
   ('maximum_deposit_amount', '300000'),
   ('minimum_withdrawal_amount', '200'),
