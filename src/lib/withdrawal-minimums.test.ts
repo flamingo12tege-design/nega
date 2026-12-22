@@ -38,4 +38,13 @@ describe("withdrawal SQL", () => {
     expect(sql).not.toMatch(/not in \(200, 300, 500/);
     expect(sql).toMatch(/\('maximum_withdrawal_amount', '100000'\)/);
   });
+
+  it("reserves pending withdrawals instead of letting them be re-requested", () => {
+    expect(sql).toMatch(/pending_withdrawals as \(/);
+    expect(sql).toMatch(
+      /wallet_balance from public\.profiles where id = auth\.uid\(\)\), 0\)\s*-\s*\(select total from pending_withdrawals\)/,
+    );
+    expect(sql).toMatch(/v_pending := coalesce/);
+    expect(sql).toMatch(/v_balance - v_pending/);
+  });
 });

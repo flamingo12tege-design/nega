@@ -1466,6 +1466,12 @@ function Page({
   const memberWithdrawalProcessing = memberWithdrawalRows
     .filter((h) => h.status === "Pending")
     .reduce((sum, h) => sum + Math.abs(h.amount), 0);
+  // Pending payouts stay inside wallet_balance until an admin approves them, so
+  // show what is actually free after that reservation instead of the raw total.
+  const memberSpendable = Math.max(
+    0,
+    (selectedUser?.balance ?? 0) - memberWithdrawalProcessing,
+  );
 
   /** Approved purchases per member, so the directory can name each VIP level. */
   const loadActivePackageMap = async () => {
@@ -2439,13 +2445,14 @@ function Page({
                   </div>
                   <div className={card}>
                     <p className="text-xs text-muted-foreground">
-                      Balance left
+                      Deposits − paid
                     </p>
                     <p className="mt-1 break-words text-lg font-extrabold text-primary tabular-nums sm:text-xl">
                       {etb(memberDeposited - memberWithdrawn)}
                     </p>
                     <p className="mt-1 break-words text-[11px] text-muted-foreground">
-                      {etb(memberDeposited)} − {etb(memberWithdrawn)}
+                      {etb(memberDeposited)} − {etb(memberWithdrawn)} · not
+                      wallet
                     </p>
                   </div>
                   <div className={card}>
@@ -2455,8 +2462,16 @@ function Page({
                     <p className="mt-1 break-words text-lg font-extrabold tabular-nums sm:text-xl">
                       {etb(selectedUser.balance)}
                     </p>
-                    <p className="mt-1 text-[11px] text-muted-foreground">
-                      Spendable now
+                    <p
+                      className={`mt-1 break-words text-[11px] ${
+                        memberWithdrawalProcessing > 0
+                          ? "font-bold text-warning"
+                          : "text-muted-foreground"
+                      }`}
+                    >
+                      {memberWithdrawalProcessing > 0
+                        ? `${etb(memberWithdrawalProcessing)} reserved · ${etb(memberSpendable)} free`
+                        : "Spendable now"}
                     </p>
                   </div>
                   <div className={`${card} col-span-2 lg:col-span-1`}>

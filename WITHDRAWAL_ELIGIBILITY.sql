@@ -392,6 +392,16 @@ as $wd$
     where user_id = auth.uid()
       and type = 'withdrawal'
       and lower(coalesce(status, '')) in ('pending', 'completed')
+  ),
+  -- Pending requests are still sitting in profiles.wallet_balance because the
+  -- balance is only debited when an admin approves the payout. Reserve them so
+  -- a member cannot request the same money twice while it is processing.
+  pending_withdrawals as (
+    select coalesce(sum(abs(amount)), 0) as total
+    from public.wallet_ledger
+    where user_id = auth.uid()
+      and type = 'withdrawal'
+      and lower(coalesce(status, '')) = 'pending'
   )
   select
     public.has_active_package(auth.uid()),
@@ -401,6 +411,7 @@ as $wd$
     greatest(0, least(
       (select total from earned_income) - (select total from outstanding_withdrawals),
       coalesce((select wallet_balance from public.profiles where id = auth.uid()), 0)
+        - (select total from pending_withdrawals)
     )),
     coalesce((select nullif(value, '')::numeric from public.platform_settings where key = 'minimum_withdrawal_amount'), 200);
 $wd$;
@@ -439,6 +450,7 @@ declare
   v_password text := btrim(coalesce(p_password, ''));
   v_earned numeric;
   v_outstanding numeric;
+  v_pending numeric;
   v_available numeric;
   v_balance numeric;
   v_deposit_status text;
@@ -583,9 +595,20 @@ begin
       and lower(coalesce(status, '')) in ('pending', 'completed')
   ), 0);
 
+  -- Pending requests have not been debited from the wallet yet: approval does
+  -- that. Reserve them here so two open requests cannot spend the same balance.
+  v_pending := coalesce((
+    select sum(abs(amount))
+    from public.wallet_ledger
+    where user_id = v_user_id
+      and type = 'withdrawal'
+      and lower(coalesce(status, '')) = 'pending'
+  ), 0);
+
   -- Available = earned income not already requested, capped by the real
-  -- wallet balance so income already spent on a package cannot be withdrawn.
-  v_available := greatest(0, least(v_earned - v_outstanding, v_balance));
+  -- wallet balance minus any payout still processing, so income already spent
+  -- on a package or reserved for a pending request cannot be withdrawn again.
+  v_available := greatest(0, least(v_earned - v_outstanding, v_balance - v_pending));
 
   -- Minimum earned income / minimum withdrawal amount.
   if v_available < v_min then

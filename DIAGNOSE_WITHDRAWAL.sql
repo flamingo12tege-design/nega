@@ -205,6 +205,13 @@ gates as (
         and lower(coalesce(x.status, '')) in ('pending', 'completed')
     ), 0) as outstanding_withdrawals,
     coalesce((
+      select sum(abs(x.amount))
+      from public.wallet_ledger x
+      where x.user_id = t.id
+        and x.type = 'withdrawal'
+        and lower(coalesce(x.status, '')) = 'pending'
+    ), 0) as pending_withdrawals,
+    coalesce((
       select nullif(value, '')::numeric
       from public.platform_settings
       where key = 'minimum_withdrawal_amount'
@@ -217,8 +224,9 @@ select
   has_active_package,
   earned_income,
   outstanding_withdrawals,
+  pending_withdrawals,
   withdrawal_minimum,
-  greatest(0, least(earned_income - outstanding_withdrawals, wallet_balance)) as available,
+  greatest(0, least(earned_income - outstanding_withdrawals, wallet_balance - pending_withdrawals)) as available,
   wallet_balance,
   concat_ws(' · ',
     case when not has_verified_deposit
@@ -227,7 +235,7 @@ select
       then 'BLOCKED: no active package' end,
     case when earned_income - outstanding_withdrawals < withdrawal_minimum
       then 'BLOCKED: withdrawable income below the ETB ' || withdrawal_minimum || ' minimum' end,
-    case when greatest(0, least(earned_income - outstanding_withdrawals, wallet_balance)) < withdrawal_minimum
+    case when greatest(0, least(earned_income - outstanding_withdrawals, wallet_balance - pending_withdrawals)) < withdrawal_minimum
       then 'BLOCKED: wallet balance below the ETB ' || withdrawal_minimum || ' minimum' end
   ) as gate_result
 from gates;
