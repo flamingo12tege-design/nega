@@ -88,6 +88,7 @@ async function fetchWalletSummary(): Promise<WalletSummary> {
     "pay_income",
     "registration_bonus",
     "task_reward",
+    "lucky_wheel",
     "gift_code",
   ]);
 

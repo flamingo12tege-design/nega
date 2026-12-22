@@ -313,6 +313,8 @@ function Page() {
         "task_reward",
         "commission",
         "pay_income",
+        "lucky_wheel",
+        "adjustment",
       ]);
       const earned =
         investedAt === null
@@ -322,8 +324,7 @@ function Page() {
                 (r) =>
                   r.status === "completed" &&
                   r.amount > 0 &&
-                  earnedTypes.has(r.type) &&
-                  new Date(r.created_at).getTime() >= investedAt,
+                  earnedTypes.has(r.type),
               )
               .reduce((sum, r) => sum + r.amount, 0);
       const reserved = ledgerRef.current
@@ -367,7 +368,11 @@ function Page() {
 
   return (
     <div className="min-h-dvh bg-surface pb-8">
-      <PageHeader title="Withdraw" subtitle="Payouts from earned income" back />
+      <PageHeader
+        title="Withdraw"
+        subtitle="Payouts from your wallet credits"
+        back
+      />
 
       <div className="mx-5 -mt-5 space-y-4">
         <section className="relative overflow-hidden rounded-[24px] bg-primary p-5 text-primary-foreground shadow-lift">

@@ -59,10 +59,10 @@ totals as (
         and l.status = 'completed'
         and l.amount > 0
         and fp.invested_at is not null
-        and l.created_at >= fp.invested_at
         and lower(coalesce(l.type, '')) in (
           'daily_income', 'team_commission', 'recruitment_bonus',
-          'referral_bonus', 'task_reward', 'commission', 'pay_income'
+          'referral_bonus', 'task_reward', 'commission', 'pay_income',
+          'lucky_wheel', 'adjustment'
         )
     ), 0) as earned_income,
     coalesce((

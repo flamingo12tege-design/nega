@@ -3,14 +3,14 @@
 --
 -- New rule: deposited money cannot be withdrawn. A member must have a verified
 -- CBE deposit, an ACTIVE package (an approved purchase that still has payout
--- days left), and only income EARNED AFTER that first approved purchase is
--- withdrawable. Packages already approved before the one-time grandfather
--- cutoff are accepted as verification; packages approved after it need a real
--- approved deposit. Welcome/gift promotional credits and deposits/recharges are
--- excluded. Pending AND completed withdrawals are reserved so an approved
--- payout cannot be requested a second time. The requested amount must also be
--- covered by the member's actual wallet balance, so income already spent on a
--- package cannot be requested again.
+-- days left), and wallet credits to withdraw. While the package is active,
+-- every credited reward counts: daily income, team commission, referral and
+-- recruitment bonuses, free-task rewards, lucky wheel wins and admin balance
+-- adjustments. Only deposits/recharges and welcome credits are excluded.
+-- Pending AND completed withdrawals are reserved so an approved payout cannot
+-- be requested a second time. The requested amount must also be covered by
+-- the member's actual wallet balance, so income already spent on a package
+-- cannot be requested again.
 -- Withdrawals use fixed whole-ETB amounts only:
 -- 200, 1500, 3000, 8000, 15000, 40000, 100000.
 -- The minimum is ETB 200 for EVERY VIP level. A member can take the small
@@ -32,6 +32,47 @@
 -- Supabase SQL Editor may be impersonating "authenticated".
 -- Reset to the session owner (session_user = postgres) so DDL is allowed.
 reset role;
+
+-- ---------------------------------------------------------------------------
+-- Wallet ledger types
+-- Free-task rewards, lucky wheel wins and admin adjustments must all be able
+-- to write a wallet_ledger row so they count as withdrawable credits. Older
+-- installs may have a type allow-list CHECK that predates some of them; any
+-- plain allow-list on wallet_ledger.type is replaced by the full known list.
+-- ---------------------------------------------------------------------------
+do $$
+declare
+  c record;
+begin
+  for c in
+    select conname
+    from pg_constraint
+    where conrelid = 'public.wallet_ledger'::regclass
+      and contype = 'c'
+      and pg_get_constraintdef(oid) ~* '^CHECK \(*type\)*(::text)?\)* (= ANY|IN)'
+  loop
+    execute format(
+      'alter table public.wallet_ledger drop constraint %I', c.conname
+    );
+  end loop;
+
+  if not exists (
+    select 1
+    from pg_constraint
+    where conrelid = 'public.wallet_ledger'::regclass
+      and conname = 'wallet_ledger_type_allowed'
+  ) then
+    alter table public.wallet_ledger
+      add constraint wallet_ledger_type_allowed check (
+        type in (
+          'recharge', 'deposit', 'withdrawal', 'purchase', 'adjustment',
+          'daily_income', 'team_commission', 'referral_bonus',
+          'recruitment_bonus', 'commission', 'pay_income',
+          'registration_bonus', 'task_reward', 'lucky_wheel', 'gift_code'
+        )
+      );
+  end if;
+end $$;
 
 -- ---------------------------------------------------------------------------
 -- Payout account holder name
@@ -316,11 +357,15 @@ as $valid$
       and l.status = 'completed'
       and l.amount > 0
       and fp.invested_at is not null
-      and l.created_at >= fp.invested_at
       and l.created_at <= p_at
+      -- Any wallet credit counts once the member has a package: daily
+      -- income, team commission, referral bonus, free task, lucky wheel and
+      -- admin adjustments. Only deposits/recharges and welcome credits are
+      -- excluded.
       and lower(coalesce(l.type, '')) in (
         'daily_income', 'team_commission', 'recruitment_bonus',
-        'referral_bonus', 'task_reward', 'commission', 'pay_income'
+        'referral_bonus', 'task_reward', 'commission', 'pay_income',
+        'lucky_wheel', 'adjustment'
       )
   ),
   outstanding as (
@@ -378,12 +423,14 @@ as $wd$
       and l.status = 'completed'
       and l.amount > 0
       and fi.invested_at is not null
-      and l.created_at >= fi.invested_at
-      -- Only income earned after investing counts. Promotional credits
-      -- (welcome/gift) and deposits/recharges are deliberately excluded.
+      -- Everything credited to the wallet counts once the member has an
+      -- approved package (the active-package gate is checked separately):
+      -- daily income, team commission, referral bonus, free task, lucky wheel,
+      -- admin adjustments. Deposits/recharges and welcome credits are excluded.
       and lower(coalesce(l.type, '')) in (
         'daily_income', 'team_commission', 'recruitment_bonus',
-        'referral_bonus', 'task_reward', 'commission', 'pay_income'
+        'referral_bonus', 'task_reward', 'commission', 'pay_income',
+        'lucky_wheel', 'adjustment'
       )
   ),
   outstanding_withdrawals as (
@@ -567,23 +614,28 @@ begin
     raise exception 'An active package is required before requesting a withdrawal (member: %)', v_member_id;
   end if;
 
-  -- Only income earned after the first approved package counts.
-  -- Deposits, recharges, welcome and gift credits are excluded.
+  -- Everything credited to the wallet counts while the member has an active
+  -- package: daily income, team commission, referral bonus, free task, lucky
+  -- wheel and admin adjustments. Deposits, recharges and welcome credits are
+  -- excluded. The active-package gate above is what unlocks withdrawals, not
+  -- the credit date, so a free-task reward claimed before buying a package
+  -- still becomes withdrawable once the package is active.
   v_earned := coalesce((
     select sum(l.amount)
     from public.wallet_ledger l
     where l.user_id = v_user_id
       and l.status = 'completed'
       and l.amount > 0
-      and l.created_at >= (
-        select min(created_at)
-        from public.purchases
-        where user_id = v_user_id
-          and lower(coalesce(status, '')) in ('approved', 'completed')
+      and exists (
+        select 1
+        from public.purchases pu
+        where pu.user_id = v_user_id
+          and lower(coalesce(pu.status, '')) in ('approved', 'completed')
       )
       and lower(coalesce(l.type, '')) in (
         'daily_income', 'team_commission', 'recruitment_bonus',
-        'referral_bonus', 'task_reward', 'commission', 'pay_income'
+        'referral_bonus', 'task_reward', 'commission', 'pay_income',
+        'lucky_wheel', 'adjustment'
       )
   ), 0);
 

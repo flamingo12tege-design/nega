@@ -247,7 +247,7 @@ export function MoneyForm({
             </p>
             <p className="text-xs text-muted-foreground">
               {isWithdraw
-                ? "Earned income only · 10% fee"
+                ? "Wallet credits only · 10% fee"
                 : "CBE transfer · admin review"}
             </p>
           </div>
@@ -538,7 +538,7 @@ export function MoneyForm({
       </button>
       <p className="text-center text-[11px] leading-5 text-muted-foreground">
         {isWithdraw
-          ? "Only income your package earns can be withdrawn — deposits and promo credits stay in your wallet."
+          ? "Withdraw using the credits in your wallet while your package is active — deposits and welcome credits stay in your wallet."
           : "Your balance updates after the payment is confirmed."}
       </p>
     </form>

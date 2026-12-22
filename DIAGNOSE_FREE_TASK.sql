@@ -26,13 +26,19 @@ with rules as (
       select nullif(value, '')::integer
       from public.platform_settings
       where key = 'new_user_task_days'
-    ), 3) as days
+    ), 3) as days,
+    coalesce((
+      select nullif(value, '')::numeric
+      from public.platform_settings
+      where key = 'minimum_withdrawal_amount'
+    ), 200) as min_withdrawal
 ),
 base as (
   select
     p.id,
     p.created_at,
     r.days,
+    r.min_withdrawal,
     public.normalized_ethiopian_phone(p.phone) as normalized_phone,
     (
       select count(*)
@@ -48,7 +54,26 @@ base as (
         and l.type = 'task_reward'
         and l.reference_id::text = 'f0000000-0000-4000-8000-000000000007'
         and l.claim_date = (now() at time zone 'Africa/Addis_Ababa')::date
-    ) as claimed_today
+    ) as claimed_today,
+    exists (
+      select 1
+      from public.purchases pu
+      where pu.user_id = p.id
+        and lower(coalesce(pu.status, '')) in ('approved', 'completed')
+    ) as has_package,
+    (
+      select coalesce(sum(l.amount), 0)
+      from public.wallet_ledger l
+      where l.user_id = p.id
+        and l.status = 'completed'
+        and (
+          l.type = 'registration_bonus'
+          or (
+            l.type = 'task_reward'
+            and l.reference_id::text = 'f0000000-0000-4000-8000-000000000007'
+          )
+        )
+    ) as free_credits
   from public.profiles p
   cross join rules r
 ),
@@ -63,6 +88,8 @@ report as (
         then 'DONE: all days claimed'
       when claimed_today
         then 'WAIT: already claimed today'
+      when not has_package and free_credits >= min_withdrawal - 1
+        then 'LIMIT: free credits capped below minimum'
       else 'CAN CLAIM'
     end as status
   from base
@@ -84,7 +111,12 @@ with rules as (
       select nullif(value, '')::integer
       from public.platform_settings
       where key = 'new_user_task_days'
-    ), 3) as days
+    ), 3) as days,
+    coalesce((
+      select nullif(value, '')::numeric
+      from public.platform_settings
+      where key = 'minimum_withdrawal_amount'
+    ), 200) as min_withdrawal
 ),
 base as (
   select
@@ -93,6 +125,7 @@ base as (
     p.phone,
     p.created_at,
     r.days,
+    r.min_withdrawal,
     public.normalized_ethiopian_phone(p.phone) as normalized_phone,
     (
       select count(*)
@@ -108,7 +141,26 @@ base as (
         and l.type = 'task_reward'
         and l.reference_id::text = 'f0000000-0000-4000-8000-000000000007'
         and l.claim_date = (now() at time zone 'Africa/Addis_Ababa')::date
-    ) as claimed_today
+    ) as claimed_today,
+    exists (
+      select 1
+      from public.purchases pu
+      where pu.user_id = p.id
+        and lower(coalesce(pu.status, '')) in ('approved', 'completed')
+    ) as has_package,
+    (
+      select coalesce(sum(l.amount), 0)
+      from public.wallet_ledger l
+      where l.user_id = p.id
+        and l.status = 'completed'
+        and (
+          l.type = 'registration_bonus'
+          or (
+            l.type = 'task_reward'
+            and l.reference_id::text = 'f0000000-0000-4000-8000-000000000007'
+          )
+        )
+    ) as free_credits
   from public.profiles p
   cross join rules r
 ),
@@ -125,6 +177,8 @@ report as (
         then 'DONE: all days claimed'
       when b.claimed_today
         then 'WAIT: already claimed today'
+      when not b.has_package and b.free_credits >= b.min_withdrawal - 1
+        then 'LIMIT: free credits capped below minimum'
       else 'CAN CLAIM'
     end as status
   from base b
@@ -159,7 +213,12 @@ rules as (
       select nullif(value, '')::integer
       from public.platform_settings
       where key = 'new_user_task_days'
-    ), 3) as days
+    ), 3) as days,
+    coalesce((
+      select nullif(value, '')::numeric
+      from public.platform_settings
+      where key = 'minimum_withdrawal_amount'
+    ), 200) as min_withdrawal
 ),
 target as (
   select p.*
@@ -178,6 +237,7 @@ base as (
     t.created_at,
     r.amount,
     r.days,
+    r.min_withdrawal,
     public.normalized_ethiopian_phone(t.phone) as normalized_phone,
     (
       select count(*)
@@ -193,7 +253,26 @@ base as (
         and l.type = 'task_reward'
         and l.reference_id::text = 'f0000000-0000-4000-8000-000000000007'
         and l.claim_date = (now() at time zone 'Africa/Addis_Ababa')::date
-    ) as claimed_today
+    ) as claimed_today,
+    exists (
+      select 1
+      from public.purchases pu
+      where pu.user_id = t.id
+        and lower(coalesce(pu.status, '')) in ('approved', 'completed')
+    ) as has_package,
+    (
+      select coalesce(sum(l.amount), 0)
+      from public.wallet_ledger l
+      where l.user_id = t.id
+        and l.status = 'completed'
+        and (
+          l.type = 'registration_bonus'
+          or (
+            l.type = 'task_reward'
+            and l.reference_id::text = 'f0000000-0000-4000-8000-000000000007'
+          )
+        )
+    ) as free_credits
   from target t
   cross join rules r
 )
@@ -217,6 +296,8 @@ select
       then 'DONE: all days claimed'
     when claimed_today
       then 'WAIT: already claimed today'
+    when not has_package and free_credits >= min_withdrawal - 1
+      then 'LIMIT: free credits capped below minimum'
     else 'CAN CLAIM'
   end as status
 from base;

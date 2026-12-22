@@ -186,15 +186,17 @@ gates as (
       where l.user_id = t.id
         and l.status = 'completed'
         and l.amount > 0
-        and l.created_at >= (
-          select min(pu.created_at)
+        and l.created_at <= now()
+        and exists (
+          select 1
           from public.purchases pu
           where pu.user_id = t.id
             and lower(coalesce(pu.status, '')) in ('approved', 'completed')
         )
         and lower(coalesce(l.type, '')) in (
           'daily_income', 'team_commission', 'recruitment_bonus',
-          'referral_bonus', 'task_reward', 'commission', 'pay_income'
+          'referral_bonus', 'task_reward', 'commission', 'pay_income',
+          'lucky_wheel', 'adjustment'
         )
     ), 0) as earned_income,
     coalesce((

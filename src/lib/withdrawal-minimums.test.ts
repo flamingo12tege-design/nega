@@ -47,4 +47,47 @@ describe("withdrawal SQL", () => {
     expect(sql).toMatch(/v_pending := coalesce/);
     expect(sql).toMatch(/v_balance - v_pending/);
   });
+
+  it("counts free-task, lucky wheel and admin adjustment credits once a package is active", () => {
+    // The list is repeated for eligibility, the validity re-check and the
+    // request RPC itself.
+    expect(
+      (sql.match(/'lucky_wheel', 'adjustment'/g) ?? []).length,
+    ).toBeGreaterThanOrEqual(3);
+    // Credits claimed before the package (e.g. the free task) must count too.
+    expect(sql).not.toMatch(/l\.created_at >= (?:fp|fi)\.invested_at/);
+    // Welcome bonus stays excluded from earned income.
+    expect(sql).not.toMatch(
+      /in \(\s*'daily_income', 'team_commission', 'recruitment_bonus',\s*'referral_bonus', 'task_reward', 'commission', 'pay_income',\s*'registration_bonus'/,
+    );
+  });
+
+  it("allows every ledger type the app writes", () => {
+    expect(sql).toMatch(/add constraint wallet_ledger_type_allowed/);
+    expect(sql).toMatch(/'daily_income', 'team_commission'/);
+    expect(sql).toMatch(
+      /'registration_bonus', 'task_reward', 'lucky_wheel', 'gift_code'/,
+    );
+  });
+});
+
+describe("lucky wheel wallet credit", () => {
+  const sql = readFileSync("LUCKY_WHEEL.sql", "utf8");
+
+  it("credits real prizes to wallet_ledger and wallet_balance", () => {
+    expect(sql).toMatch(/if v_amount > 0 then/);
+    expect(sql).toMatch(
+      /insert into public\.wallet_ledger \([\s\S]*?'lucky_wheel'[\s\S]*?'completed'/,
+    );
+    expect(sql).toMatch(
+      /set wallet_balance = coalesce\(wallet_balance, 0\) \+ v_amount/,
+    );
+  });
+
+  it("backfills older positive spins once without double-crediting", () => {
+    expect(sql).toMatch(
+      /not exists \([\s\S]*?l\.type = 'lucky_wheel'[\s\S]*?l\.reference_id = s\.id/,
+    );
+    expect(sql).toMatch(/add constraint wallet_ledger_type_allowed/);
+  });
 });

@@ -64,8 +64,8 @@ calc as (
         and l.status = 'completed'
         and l.amount > 0
         and l.created_at <= b.created_at
-        and l.created_at >= (
-          select min(pu.created_at)
+        and exists (
+          select 1
           from public.purchases pu
           where pu.user_id = b.user_id
             and lower(coalesce(pu.status, '')) in ('approved', 'completed')
@@ -73,7 +73,8 @@ calc as (
         )
         and lower(coalesce(l.type, '')) in (
           'daily_income', 'team_commission', 'recruitment_bonus',
-          'referral_bonus', 'task_reward', 'commission', 'pay_income'
+          'referral_bonus', 'task_reward', 'commission', 'pay_income',
+          'lucky_wheel', 'adjustment'
         )
     ), 0) as earned_at_request,
     coalesce((

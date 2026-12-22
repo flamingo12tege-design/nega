@@ -13,6 +13,7 @@ import {
 } from "@/lib/queries";
 import { supabase } from "@/lib/supabase";
 import { etb, fmtDate } from "@/lib/format";
+import { walletQueryKey } from "@/lib/use-supabase-wallet";
 
 export const Route = createFileRoute("/lucky-wheel")({
   head: () => ({
@@ -121,6 +122,16 @@ function Page() {
     const prize = String(
       (data as { prize_label?: string } | null)?.prize_label ?? "Try again",
     );
+    const prizeAmount =
+      Number((data as { amount?: number } | null)?.amount) || 0;
+    if (prizeAmount > 0) {
+      // The win is credited to the wallet by spin_lucky_wheel(), so refresh
+      // the wallet and profile totals.
+      void queryClient.invalidateQueries({ queryKey: walletQueryKey });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.profile(userId ?? "anon"),
+      });
+    }
     const index = Math.max(
       0,
       segments.findIndex((s) => s.label === prize),

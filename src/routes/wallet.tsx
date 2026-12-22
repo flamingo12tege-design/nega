@@ -43,7 +43,13 @@ function Page() {
                 ? "Referral bonus"
                 : row.type === "withdrawal"
                   ? "Withdrawal"
-                  : "Wallet transaction",
+                  : row.type === "lucky_wheel"
+                    ? "Lucky wheel"
+                    : row.type === "adjustment"
+                      ? "Adjustment"
+                      : row.type === "task_reward"
+                        ? "Task reward"
+                        : "Wallet transaction",
         note:
           row.type === "team_commission" || row.type === "recruitment_bonus"
             ? (row.description ?? "")
@@ -78,9 +84,10 @@ function Page() {
           </div>
         </div>
         <p className="mt-3 rounded-xl bg-muted p-3 text-xs text-muted-foreground">
-          Only income earned after your first approved package is withdrawable.
-          Deposits, gifts and promotional credits stay outside withdrawal
-          eligibility.
+          Withdrawals need an active package. While it is active, daily income,
+          team commission, referrals, free-task rewards, lucky wheel wins and
+          admin adjustments are withdrawable. Deposits and welcome credits stay
+          in your wallet.
         </p>
       </div>
       <Section title="My Purchases">

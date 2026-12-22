@@ -24,6 +24,43 @@ create index if not exists lucky_wheel_spins_created_at_idx
 create index if not exists lucky_wheel_spins_user_id_idx
   on public.lucky_wheel_spins (user_id);
 
+-- Make sure wallet_ledger accepts the lucky_wheel type (older installs may
+-- still have a type allow-list that predates it). Any plain allow-list CHECK
+-- on wallet_ledger.type is replaced by the full list of known ledger types.
+do $$
+declare
+  c record;
+begin
+  for c in
+    select conname
+    from pg_constraint
+    where conrelid = 'public.wallet_ledger'::regclass
+      and contype = 'c'
+      and pg_get_constraintdef(oid) ~* '^CHECK \(*type\)*(::text)?\)* (= ANY|IN)'
+  loop
+    execute format(
+      'alter table public.wallet_ledger drop constraint %I', c.conname
+    );
+  end loop;
+
+  if not exists (
+    select 1
+    from pg_constraint
+    where conrelid = 'public.wallet_ledger'::regclass
+      and conname = 'wallet_ledger_type_allowed'
+  ) then
+    alter table public.wallet_ledger
+      add constraint wallet_ledger_type_allowed check (
+        type in (
+          'recharge', 'deposit', 'withdrawal', 'purchase', 'adjustment',
+          'daily_income', 'team_commission', 'referral_bonus',
+          'recruitment_bonus', 'commission', 'pay_income',
+          'registration_bonus', 'task_reward', 'lucky_wheel', 'gift_code'
+        )
+      );
+  end if;
+end $$;
+
 alter table public.lucky_wheel_spins enable row level security;
 
 -- Winners are public; writes go through the recording RPC only.
@@ -271,6 +308,22 @@ begin
   values (v_user_id, v_label, v_amount)
   returning id into v_id;
 
+  -- Credit real prizes to the wallet straight away. Lucky wheel wins are
+  -- withdrawable once the member has an active package (see
+  -- WITHDRAWAL_ELIGIBILITY.sql). "Try again" (0) writes no ledger row.
+  if v_amount > 0 then
+    insert into public.wallet_ledger (
+      user_id, amount, type, reference_id, status, description
+    ) values (
+      v_user_id, v_amount, 'lucky_wheel', v_id, 'completed',
+      format('Lucky wheel prize - %s', v_label)
+    );
+
+    update public.profiles
+    set wallet_balance = coalesce(wallet_balance, 0) + v_amount
+    where id = v_user_id;
+  end if;
+
   return jsonb_build_object(
     'id', v_id,
     'prize_label', v_label,
@@ -334,5 +387,41 @@ grant execute on function public.record_lucky_wheel_win(text) to authenticated;
 grant execute on function public.lucky_wheel_spins_available() to authenticated;
 grant execute on function public.lucky_wheel_jackpot_unlocked() to authenticated;
 grant execute on function public.get_lucky_wheel_winners() to anon, authenticated;
+
+-- One-time backfill: older spins were recorded without a wallet credit. Pay
+-- every positive spin that has no matching lucky_wheel ledger row. Safe to
+-- re-run: rows already credited are skipped by the NOT EXISTS check.
+reset role;
+
+with inserted as (
+  insert into public.wallet_ledger (
+    user_id, amount, type, reference_id, status, description
+  )
+  select
+    s.user_id,
+    s.amount,
+    'lucky_wheel',
+    s.id,
+    'completed',
+    format('Lucky wheel prize - %s', s.prize_label)
+  from public.lucky_wheel_spins s
+  where s.amount > 0
+    and not exists (
+      select 1
+      from public.wallet_ledger l
+      where l.type = 'lucky_wheel'
+        and l.reference_id = s.id
+    )
+  returning user_id, amount
+),
+credited as (
+  select user_id, sum(amount) as total
+  from inserted
+  group by user_id
+)
+update public.profiles p
+set wallet_balance = coalesce(p.wallet_balance, 0) + c.total
+from credited c
+where p.id = c.user_id;
 
 notify pgrst, 'reload schema';

@@ -261,6 +261,7 @@ export type TxType =
   | "Team commission"
   | "Task reward"
   | "Daily income"
+  | "Lucky wheel"
   | "Purchase"
   | "Deposit"
   | "Withdrawal"
