@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AboutRouteImport } from './routes/about'
 import { Route as CasadminRouteImport } from './routes/casadmin'
+import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as GiftsRouteImport } from './routes/gifts'
 import { Route as HowItWorksRouteImport } from './routes/how-it-works'
 import { Route as LoginRouteImport } from './routes/login'
@@ -47,6 +48,11 @@ const AboutRoute = AboutRouteImport.update({
 const CasadminRoute = CasadminRouteImport.update({
   id: '/casadmin',
   path: '/casadmin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
+  id: '/forgot-password',
+  path: '/forgot-password',
   getParentRoute: () => rootRouteImport,
 } as any)
 const GiftsRoute = GiftsRouteImport.update({
@@ -159,6 +165,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/casadmin': typeof CasadminRoute
+  '/forgot-password': typeof ForgotPasswordRoute
   '/gifts': typeof GiftsRoute
   '/how-it-works': typeof HowItWorksRoute
   '/login': typeof LoginRoute
@@ -185,6 +192,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/casadmin': typeof CasadminRoute
+  '/forgot-password': typeof ForgotPasswordRoute
   '/gifts': typeof GiftsRoute
   '/how-it-works': typeof HowItWorksRoute
   '/login': typeof LoginRoute
@@ -212,6 +220,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/casadmin': typeof CasadminRoute
+  '/forgot-password': typeof ForgotPasswordRoute
   '/gifts': typeof GiftsRoute
   '/how-it-works': typeof HowItWorksRoute
   '/login': typeof LoginRoute
@@ -240,6 +249,7 @@ export interface FileRouteTypes {
     | '/'
     | '/about'
     | '/casadmin'
+    | '/forgot-password'
     | '/gifts'
     | '/how-it-works'
     | '/login'
@@ -266,6 +276,7 @@ export interface FileRouteTypes {
     | '/'
     | '/about'
     | '/casadmin'
+    | '/forgot-password'
     | '/gifts'
     | '/how-it-works'
     | '/login'
@@ -292,6 +303,7 @@ export interface FileRouteTypes {
     | '/'
     | '/about'
     | '/casadmin'
+    | '/forgot-password'
     | '/gifts'
     | '/how-it-works'
     | '/login'
@@ -319,6 +331,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AboutRoute: typeof AboutRoute
   CasadminRoute: typeof CasadminRoute
+  ForgotPasswordRoute: typeof ForgotPasswordRoute
   GiftsRoute: typeof GiftsRoute
   HowItWorksRoute: typeof HowItWorksRoute
   LoginRoute: typeof LoginRoute
@@ -363,6 +376,13 @@ declare module '@tanstack/react-router' {
       path: '/casadmin'
       fullPath: '/casadmin'
       preLoaderRoute: typeof CasadminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/forgot-password': {
+      id: '/forgot-password'
+      path: '/forgot-password'
+      fullPath: '/forgot-password'
+      preLoaderRoute: typeof ForgotPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/gifts': {
@@ -519,6 +539,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AboutRoute: AboutRoute,
   CasadminRoute: CasadminRoute,
+  ForgotPasswordRoute: ForgotPasswordRoute,
   GiftsRoute: GiftsRoute,
   HowItWorksRoute: HowItWorksRoute,
   LoginRoute: LoginRoute,

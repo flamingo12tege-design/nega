@@ -638,6 +638,11 @@ function Page({
   const [search, setSearch] = useState("");
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [adjustment, setAdjustment] = useState("");
+  const [resetCode, setResetCode] = useState<{
+    code: string;
+    expiresAt: string;
+  } | null>(null);
+  const [creatingReset, setCreatingReset] = useState(false);
   const [activationPackageId, setActivationPackageId] = useState("");
   const [chargeWallet, setChargeWallet] = useState(false);
   const [activating, setActivating] = useState(false);
@@ -1644,6 +1649,48 @@ function Page({
     );
   };
 
+  /**
+   * Members log in with a phone number and cannot receive an email reset link.
+   * An admin creates a one-time code here and shares it with the member, who
+   * sets their own new password on /forgot-password.
+   */
+  const createResetCode = async () => {
+    const user = selectedUser;
+    if (!user || creatingReset) return;
+    setCreatingReset(true);
+    const { data, error } = await supabase.rpc(
+      "admin_create_member_reset_code",
+      { p_user_id: user.id },
+    );
+    setCreatingReset(false);
+
+    if (error) {
+      const missing = /find the function|does not exist|schema cache/i.test(
+        error.message,
+      );
+      toast.error("Could not create reset code", {
+        description: missing
+          ? "Please run PASSWORD_RESET.sql in Supabase."
+          : error.message,
+      });
+      return;
+    }
+
+    const row = data as { code?: string; expires_at?: string } | null;
+    setResetCode({
+      code: String(row?.code ?? ""),
+      expiresAt: String(row?.expires_at ?? ""),
+    });
+    void logAdminAction("member.password_reset_code", {
+      type: "profiles",
+      id: user.id,
+      memberId: user.name,
+    });
+    toast.success("Reset code created", {
+      description: "Share it with the member - it expires in 30 minutes.",
+    });
+  };
+
   /** Admin credit/debit. Writes to Supabase through the adjust_balance RPC. */
   const adjustMemberBalance = async (direction: "credit" | "debit") => {
     const user = selectedUser;
@@ -1963,6 +2010,7 @@ function Page({
     setAdjustment("");
     setActivationPackageId("");
     setChargeWallet(false);
+    setResetCode(null);
   }, [selectedUserId]);
 
   useEffect(() => {
@@ -2561,6 +2609,45 @@ function Page({
                       Remove
                     </button>
                   </div>
+                </div>
+
+                <div className={card}>
+                  <p className="font-bold">Login password</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Members log in with a phone number, so they cannot receive
+                    an email reset link. Create a one-time code and send it to
+                    the member.
+                  </p>
+                  <button
+                    onClick={() => void createResetCode()}
+                    disabled={creatingReset}
+                    className="press mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground disabled:opacity-50"
+                  >
+                    {creatingReset ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <KeyRound className="h-4 w-4" />
+                    )}
+                    Create reset code
+                  </button>
+                  {resetCode && (
+                    <div className="mt-3 rounded-xl bg-muted p-3 text-center">
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                        One-time code
+                      </p>
+                      <p className="mt-1 text-2xl font-extrabold tracking-[0.3em] tabular-nums text-primary">
+                        {resetCode.code}
+                      </p>
+                      <p className="mt-1 text-[11px] leading-4 text-muted-foreground">
+                        Expires{" "}
+                        {resetCode.expiresAt
+                          ? fmtDateTime(resetCode.expiresAt)
+                          : "in 30 minutes"}
+                        . The member enters it on the Forgot password page with
+                        their phone number.
+                      </p>
+                    </div>
+                  )}
                 </div>
 
                 <div className="grid gap-3 lg:grid-cols-2">

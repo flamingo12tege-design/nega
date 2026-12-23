@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { normalizeEthiopianPhone } from "@/lib/phone";
@@ -29,7 +29,6 @@ export const Route = createFileRoute("/login")({
 });
 
 function Page() {
-  const nav = useNavigate();
   const [phone, setPhone] = useState("");
   const [pw, setPw] = useState("");
   const [err, setErr] = useState<{
@@ -115,13 +114,9 @@ function Page() {
             />
             Remember me
           </label>
-          <button
-            type="button"
-            onClick={() => nav({ to: "/profile", replace: true })}
-            className="font-semibold text-accent"
-          >
+          <Link to="/forgot-password" className="font-semibold text-accent">
             Forgot password?
-          </button>
+          </Link>
         </div>
         <button className="press w-full rounded-2xl bg-accent py-4 font-extrabold text-accent-foreground">
           Log in
