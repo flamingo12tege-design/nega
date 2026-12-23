@@ -64,6 +64,15 @@ describe("forgotten login password", () => {
     expect(page).toMatch(/reset_password_with_code/);
     expect(page).toMatch(/normalizeEthiopianPhone/);
 
+    // The route must stay reachable while signed out, or the auth guard
+    // bounces the member back to /login before they can reset anything.
+    const root = readFileSync("src/routes/__root.tsx", "utf8");
+    expect(root).toMatch(
+      /const isPublicPath[\s\S]*?path === "\/forgot-password"/,
+    );
+    const shell = readFileSync("src/components/cas/AppShell.tsx", "utf8");
+    expect(shell).toMatch(/path\.startsWith\("\/forgot-password"\)/);
+
     const admin = readFileSync("src/routes/casadmin.tsx", "utf8");
     expect(admin).toMatch(/admin_create_member_reset_code/);
     expect(admin).toMatch(/Create reset code/);

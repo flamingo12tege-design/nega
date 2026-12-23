@@ -187,7 +187,10 @@ function RootShell({ children }: { children: ReactNode }) {
 
 /** Pages that do not require a signed-in member. */
 const isPublicPath = (path: string) =>
-  path === "/login" || path === "/register" || path.startsWith("/casadmin");
+  path === "/login" ||
+  path === "/register" ||
+  path === "/forgot-password" ||
+  path.startsWith("/casadmin");
 
 function AuthSplash() {
   return (

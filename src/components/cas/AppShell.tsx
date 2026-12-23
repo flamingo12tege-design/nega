@@ -34,6 +34,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const bare =
     path.startsWith("/login") ||
     path.startsWith("/register") ||
+    path.startsWith("/forgot-password") ||
     path.startsWith("/admin") ||
     path.startsWith("/casadmin") ||
     // Result screens are full-page confirmations: no shell, no bottom nav.
