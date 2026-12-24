@@ -264,10 +264,12 @@ function Home() {
           </Link>
         }
       >
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {packages.slice(0, 4).map((a) => (
-            <ProductCard key={a.id} a={a} />
-          ))}
+        <div className="grid grid-cols-2 gap-3">
+          {packages
+            .filter((a) => a.tier <= 2)
+            .map((a) => (
+              <ProductCard key={a.id} a={a} />
+            ))}
         </div>
       </Section>
     </div>
