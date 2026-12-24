@@ -29,6 +29,7 @@ import { Route as TasksRouteImport } from './routes/tasks'
 import { Route as TeamRouteImport } from './routes/team'
 import { Route as WalletRouteImport } from './routes/wallet'
 import { Route as WithdrawRouteImport } from './routes/withdraw'
+import { Route as WithdrawalProofRouteImport } from './routes/withdrawal-proof'
 import { Route as AppliancesIndexRouteImport } from './routes/appliances.index'
 import { Route as AppliancesIdRouteImport } from './routes/appliances.$id'
 import { Route as RechargePaymentRouteImport } from './routes/recharge_.payment'
@@ -135,6 +136,11 @@ const WithdrawRoute = WithdrawRouteImport.update({
   path: '/withdraw',
   getParentRoute: () => rootRouteImport,
 } as any)
+const WithdrawalProofRoute = WithdrawalProofRouteImport.update({
+  id: '/withdrawal-proof',
+  path: '/withdrawal-proof',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AppliancesIndexRoute = AppliancesIndexRouteImport.update({
   id: '/appliances/',
   path: '/appliances/',
@@ -182,6 +188,7 @@ export interface FileRoutesByFullPath {
   '/team': typeof TeamRoute
   '/wallet': typeof WalletRoute
   '/withdraw': typeof WithdrawRoute
+  '/withdrawal-proof': typeof WithdrawalProofRoute
   '/appliances/$id': typeof AppliancesIdRoute
   '/recharge/payment': typeof RechargePaymentRoute
   '/recharge/success': typeof RechargeSuccessRoute
@@ -209,6 +216,7 @@ export interface FileRoutesByTo {
   '/team': typeof TeamRoute
   '/wallet': typeof WalletRoute
   '/withdraw': typeof WithdrawRoute
+  '/withdrawal-proof': typeof WithdrawalProofRoute
   '/appliances/$id': typeof AppliancesIdRoute
   '/recharge/payment': typeof RechargePaymentRoute
   '/recharge/success': typeof RechargeSuccessRoute
@@ -237,6 +245,7 @@ export interface FileRoutesById {
   '/team': typeof TeamRoute
   '/wallet': typeof WalletRoute
   '/withdraw': typeof WithdrawRoute
+  '/withdrawal-proof': typeof WithdrawalProofRoute
   '/appliances/$id': typeof AppliancesIdRoute
   '/recharge_/payment': typeof RechargePaymentRoute
   '/recharge_/success': typeof RechargeSuccessRoute
@@ -266,6 +275,7 @@ export interface FileRouteTypes {
     | '/team'
     | '/wallet'
     | '/withdraw'
+    | '/withdrawal-proof'
     | '/appliances/$id'
     | '/recharge/payment'
     | '/recharge/success'
@@ -293,6 +303,7 @@ export interface FileRouteTypes {
     | '/team'
     | '/wallet'
     | '/withdraw'
+    | '/withdrawal-proof'
     | '/appliances/$id'
     | '/recharge/payment'
     | '/recharge/success'
@@ -320,6 +331,7 @@ export interface FileRouteTypes {
     | '/team'
     | '/wallet'
     | '/withdraw'
+    | '/withdrawal-proof'
     | '/appliances/$id'
     | '/recharge_/payment'
     | '/recharge_/success'
@@ -348,6 +360,7 @@ export interface RootRouteChildren {
   TeamRoute: typeof TeamRoute
   WalletRoute: typeof WalletRoute
   WithdrawRoute: typeof WithdrawRoute
+  WithdrawalProofRoute: typeof WithdrawalProofRoute
   AppliancesIdRoute: typeof AppliancesIdRoute
   RechargePaymentRoute: typeof RechargePaymentRoute
   RechargeSuccessRoute: typeof RechargeSuccessRoute
@@ -497,6 +510,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WithdrawRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/withdrawal-proof': {
+      id: '/withdrawal-proof'
+      path: '/withdrawal-proof'
+      fullPath: '/withdrawal-proof'
+      preLoaderRoute: typeof WithdrawalProofRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/appliances/': {
       id: '/appliances/'
       path: '/appliances'
@@ -556,6 +576,7 @@ const rootRouteChildren: RootRouteChildren = {
   TeamRoute: TeamRoute,
   WalletRoute: WalletRoute,
   WithdrawRoute: WithdrawRoute,
+  WithdrawalProofRoute: WithdrawalProofRoute,
   AppliancesIdRoute: AppliancesIdRoute,
   RechargePaymentRoute: RechargePaymentRoute,
   RechargeSuccessRoute: RechargeSuccessRoute,

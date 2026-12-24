@@ -14,6 +14,7 @@ export const queryKeys = {
   freeTaskCredits: (userId: string) => ["free-task-credits", userId] as const,
   monthlySalaryStatus: (userId: string) =>
     ["monthly-salary-status", userId] as const,
+  withdrawalProofs: (userId: string) => ["withdrawal-proofs", userId] as const,
   teamCommission: ["team-commission"] as const,
   luckyWheelSpins: (userId: string) => ["lucky-wheel-spins", userId] as const,
   luckyWheelJackpot: (userId: string) =>
@@ -357,5 +358,50 @@ export function useMonthlySalaryStatus(userId: string | null) {
     gcTime: 5 * 60_000,
     refetchOnWindowFocus: false,
     retry: false,
+  });
+}
+
+export type WithdrawalProof = {
+  id: string;
+  withdrawal_id: string;
+  image_path: string;
+  status: "pending" | "approved" | "rejected";
+  spin_granted: boolean;
+  submitted_at: string;
+};
+
+/**
+ * The signed-in member's withdrawal proof screenshots and their admin review
+ * state (see WITHDRAWAL_PROOF.sql). Missing table resolves to no proofs.
+ */
+export function useWithdrawalProofs(userId: string | null) {
+  return useQuery({
+    queryKey: queryKeys.withdrawalProofs(userId ?? "anon"),
+    enabled: Boolean(userId),
+    queryFn: async (): Promise<WithdrawalProof[]> => {
+      const { data, error } = await supabase
+        .from("withdrawal_proofs")
+        .select("id,withdrawal_id,image_path,status,spin_granted,submitted_at")
+        .eq("user_id", userId!)
+        .order("submitted_at", { ascending: false })
+        .limit(50);
+      if (error) return [];
+      return (data ?? []).map((row) => ({
+        id: String(row.id),
+        withdrawal_id: String(row.withdrawal_id),
+        image_path: String(row.image_path),
+        status:
+          row.status === "approved"
+            ? "approved"
+            : row.status === "rejected"
+              ? "rejected"
+              : "pending",
+        spin_granted: row.spin_granted === true,
+        submitted_at: String(row.submitted_at ?? ""),
+      })) as WithdrawalProof[];
+    },
+    staleTime: 30_000,
+    gcTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
   });
 }

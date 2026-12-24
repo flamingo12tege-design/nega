@@ -1540,38 +1540,49 @@ function Page({
         deposits: [],
         history: [],
         salaryPayouts: [],
+        withdrawalProofs: [],
         joined: row.created_at,
       })),
     );
   };
 
   const loadMemberDetails = async (userId: string) => {
-    const [purchaseResult, ledgerResult, salaryResult] = await Promise.all([
-      supabase
-        .from("purchases")
-        .select("id,package_id,status,created_at")
-        .eq("user_id", userId)
-        .order("created_at", { ascending: false })
-        .limit(100),
-      supabase
-        .from("wallet_ledger")
-        .select(
-          "id,amount,type,status,description,transaction_ref,reference_id,approval_source,created_at",
-        )
-        .eq("user_id", userId)
-        .order("created_at", { ascending: false })
-        .limit(200),
-      // Monthly salary log (MONTHLY_SALARY.sql). Admins may read every row;
-      // a database without the table yet simply returns an error we ignore.
-      supabase
-        .from("monthly_salary_payouts")
-        .select(
-          "id,period_month,position_name,direct_active,subordinate_active,total_active,amount,created_at",
-        )
-        .eq("user_id", userId)
-        .order("period_month", { ascending: false })
-        .limit(24),
-    ]);
+    const [purchaseResult, ledgerResult, salaryResult, proofResult] =
+      await Promise.all([
+        supabase
+          .from("purchases")
+          .select("id,package_id,status,created_at")
+          .eq("user_id", userId)
+          .order("created_at", { ascending: false })
+          .limit(100),
+        supabase
+          .from("wallet_ledger")
+          .select(
+            "id,amount,type,status,description,transaction_ref,reference_id,approval_source,created_at",
+          )
+          .eq("user_id", userId)
+          .order("created_at", { ascending: false })
+          .limit(200),
+        // Monthly salary log (MONTHLY_SALARY.sql). Admins may read every row;
+        // a database without the table yet simply returns an error we ignore.
+        supabase
+          .from("monthly_salary_payouts")
+          .select(
+            "id,period_month,position_name,direct_active,subordinate_active,total_active,amount,created_at",
+          )
+          .eq("user_id", userId)
+          .order("period_month", { ascending: false })
+          .limit(24),
+        // Withdrawal proof screenshots (WITHDRAWAL_PROOF.sql).
+        supabase
+          .from("withdrawal_proofs")
+          .select(
+            "id,withdrawal_id,image_path,status,spin_granted,submitted_at",
+          )
+          .eq("user_id", userId)
+          .order("submitted_at", { ascending: false })
+          .limit(24),
+      ]);
 
     if (purchaseResult.error || ledgerResult.error) {
       toast.error("Failed to load member transactions", {
@@ -1640,10 +1651,39 @@ function Page({
       date: String(row.created_at ?? ""),
     }));
 
+    const ledgerById = new Map(ledgerRows.map((row) => [String(row.id), row]));
+    const withdrawalProofs: AdminUser["withdrawalProofs"] = (
+      proofResult.data ?? []
+    ).map((row) => {
+      const ledger = ledgerById.get(String(row.withdrawal_id));
+      return {
+        id: String(row.id),
+        withdrawalId: String(row.withdrawal_id),
+        imagePath: String(row.image_path),
+        status:
+          row.status === "approved"
+            ? ("approved" as const)
+            : row.status === "rejected"
+              ? ("rejected" as const)
+              : ("pending" as const),
+        spinGranted: row.spin_granted === true,
+        amount: Math.abs(Number(ledger?.amount) || 0),
+        date: String(ledger?.created_at ?? row.submitted_at ?? ""),
+        submittedAt: String(row.submitted_at ?? ""),
+      };
+    });
+
     setMembers((current) =>
       current.map((user) =>
         user.id === userId
-          ? { ...user, purchases, deposits, history, salaryPayouts }
+          ? {
+              ...user,
+              purchases,
+              deposits,
+              history,
+              salaryPayouts,
+              withdrawalProofs,
+            }
           : user,
       ),
     );
@@ -1689,6 +1729,47 @@ function Page({
     toast.success("Reset code created", {
       description: "Share it with the member - it expires in 30 minutes.",
     });
+  };
+
+  /**
+   * Admin review of a withdrawal payment screenshot. Approving grants the
+   * member +1 lucky-wheel spin (see WITHDRAWAL_PROOF.sql); submitting alone
+   * never credits anything.
+   */
+  const reviewWithdrawalProof = async (
+    proofId: string,
+    approve: boolean,
+    memberId: string,
+  ) => {
+    const { error } = await supabase.rpc("review_withdrawal_proof", {
+      p_proof_id: proofId,
+      p_approve: approve,
+    });
+    if (error) {
+      const missing = /find the function|does not exist|schema cache/i.test(
+        error.message,
+      );
+      toast.error("Could not review proof", {
+        description: missing
+          ? "Please run WITHDRAWAL_PROOF.sql in Supabase."
+          : error.message,
+      });
+      return;
+    }
+    void logAdminAction(
+      approve
+        ? "member.withdrawal_proof_approved"
+        : "member.withdrawal_proof_rejected",
+      {
+        type: "withdrawal_proofs",
+        id: proofId,
+        memberId,
+      },
+    );
+    toast.success(
+      approve ? "Proof approved — +1 spin granted" : "Proof rejected",
+    );
+    if (selectedUser) void loadMemberDetails(selectedUser.id);
   };
 
   /** Admin credit/debit. Writes to Supabase through the adjust_balance RPC. */
@@ -2798,6 +2879,99 @@ function Page({
                           <span className="shrink-0 font-bold text-success">
                             +{etb(s.amount)}
                           </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+
+                <div className={card}>
+                  <p className="font-bold">Withdrawal proofs</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Payment screenshots members uploaded after an approved
+                    payout. Approving grants +1 lucky-wheel spin.
+                  </p>
+                  <div className="mt-3 divide-y">
+                    {selectedUser.withdrawalProofs.length === 0 ? (
+                      <p className="py-3 text-sm text-muted-foreground">
+                        No withdrawal proof submitted yet.
+                      </p>
+                    ) : (
+                      selectedUser.withdrawalProofs.map((p) => (
+                        <div
+                          key={p.id}
+                          className="flex items-start justify-between gap-2 py-2.5 text-sm"
+                        >
+                          <span className="min-w-0">
+                            <span className="block truncate font-bold">
+                              {etb(p.amount)} · {fmtDate(p.date)}
+                            </span>
+                            <span className="block text-xs text-muted-foreground">
+                              Submitted {fmtDate(p.submittedAt)} ·{" "}
+                              {p.status === "approved"
+                                ? "+1 spin granted"
+                                : p.status === "rejected"
+                                  ? "Rejected"
+                                  : "Waiting for review"}
+                            </span>
+                            <span className="mt-1 flex flex-wrap gap-1.5">
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const { data } = await supabase.storage
+                                    .from("withdrawal-proofs")
+                                    .createSignedUrl(p.imagePath, 300);
+                                  if (data?.signedUrl)
+                                    setProofPreview({
+                                      id: p.id,
+                                      url: data.signedUrl,
+                                    });
+                                }}
+                                className="rounded-lg bg-secondary px-2.5 py-1 text-[11px] font-bold text-primary transition hover:bg-muted"
+                              >
+                                View screenshot
+                              </button>
+                              {p.status === "pending" && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void reviewWithdrawalProof(
+                                        p.id,
+                                        true,
+                                        selectedUser.name,
+                                      )
+                                    }
+                                    className="rounded-lg bg-success px-2.5 py-1 text-[11px] font-bold text-success-foreground transition hover:opacity-90"
+                                  >
+                                    Approve + spin
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void reviewWithdrawalProof(
+                                        p.id,
+                                        false,
+                                        selectedUser.name,
+                                      )
+                                    }
+                                    className="rounded-lg bg-destructive px-2.5 py-1 text-[11px] font-bold text-destructive-foreground transition hover:opacity-90"
+                                  >
+                                    Reject
+                                  </button>
+                                </>
+                              )}
+                            </span>
+                          </span>
+                          <StatusPill
+                            s={
+                              p.status === "approved"
+                                ? "Approved"
+                                : p.status === "rejected"
+                                  ? "Rejected"
+                                  : "Pending"
+                            }
+                          />
                         </div>
                       ))
                     )}

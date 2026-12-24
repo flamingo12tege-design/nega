@@ -1,10 +1,15 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo } from "react";
+import { Camera, Clock3, RotateCw } from "lucide-react";
 import { useSupabaseWallet } from "@/lib/use-supabase-wallet";
 import { etb, fmtDate } from "@/lib/format";
 import { PageHeader, Section } from "@/components/cas/AppShell";
 import { StatusPill } from "@/components/cas/StatusPill";
-import { usePurchases, useSessionUser } from "@/lib/queries";
+import {
+  usePurchases,
+  useSessionUser,
+  useWithdrawalProofs,
+} from "@/lib/queries";
 
 export const Route = createFileRoute("/wallet")({
   head: () => ({
@@ -63,6 +68,16 @@ function Page() {
     [wallet.ledger],
   );
   const livePurchases = purchasesQuery.data ?? [];
+  const proofsQuery = useWithdrawalProofs(userId);
+  const proofByWithdrawal = new Map(
+    (proofsQuery.data ?? []).map((p) => [p.withdrawal_id, p]),
+  );
+  const latestWithdrawal = wallet.ledger.find(
+    (r) => r.type === "withdrawal" && r.status === "completed",
+  );
+  const latestProof = latestWithdrawal
+    ? proofByWithdrawal.get(latestWithdrawal.id)
+    : undefined;
   return (
     <div>
       <PageHeader title="My Wallet" back />
@@ -92,6 +107,74 @@ function Page() {
           welcome credits stay in your wallet.
         </p>
       </div>
+      {latestWithdrawal && (
+        <Section title="Withdrawal proof">
+          <div className="rounded-2xl bg-card p-4 shadow-card">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-sm font-extrabold text-primary">
+                  {etb(Math.abs(Math.round(latestWithdrawal.amount)))} payout
+                </p>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  Approved · {fmtDate(latestWithdrawal.created_at)}
+                </p>
+              </div>
+              <span
+                className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                  latestProof?.status === "approved"
+                    ? "bg-success/15 text-success"
+                    : latestProof?.status === "pending"
+                      ? "bg-warning/20 text-primary"
+                      : "bg-secondary text-primary"
+                }`}
+              >
+                {latestProof?.status === "approved"
+                  ? "+1 spin earned"
+                  : latestProof?.status === "pending"
+                    ? "Under review"
+                    : latestProof?.status === "rejected"
+                      ? "Upload again"
+                      : "+1 spin"}
+              </span>
+            </div>
+            <p className="mt-2 text-xs leading-5 text-muted-foreground">
+              {latestProof?.status === "approved"
+                ? "Your proof was approved and the lucky spin is in your account."
+                : latestProof?.status === "pending"
+                  ? "Your screenshot is waiting for admin review. The +1 spin is added after approval."
+                  : latestProof?.status === "rejected"
+                    ? "That screenshot was not approved. Upload a clearer image to earn the spin."
+                    : "Upload your payment screenshot to earn 1 lucky wheel spin after admin approval."}
+            </p>
+            {latestProof?.status === "approved" ? (
+              <Link
+                to="/lucky-wheel"
+                className="press mt-3 flex items-center justify-center gap-2 rounded-2xl bg-accent px-4 py-3 text-sm font-extrabold text-accent-foreground transition hover:bg-accent/90"
+              >
+                <RotateCw className="h-4 w-4" />
+                Spin the Lucky Wheel
+              </Link>
+            ) : latestProof?.status === "pending" ? (
+              <p className="mt-3 flex items-center gap-2 rounded-xl bg-muted px-3 py-2.5 text-xs font-semibold text-muted-foreground">
+                <Clock3 className="h-4 w-4 shrink-0 text-warning" />
+                Submitted {fmtDate(latestProof.submitted_at)} — no action
+                needed.
+              </p>
+            ) : (
+              <Link
+                to="/withdrawal-proof"
+                search={{ withdrawal: latestWithdrawal.id }}
+                className="press mt-3 flex items-center justify-center gap-2 rounded-2xl bg-accent px-4 py-3 text-sm font-extrabold text-accent-foreground transition hover:bg-accent/90"
+              >
+                <Camera className="h-4 w-4" />
+                {latestProof?.status === "rejected"
+                  ? "Upload a new image"
+                  : "Upload proof · earn 1 spin"}
+              </Link>
+            )}
+          </div>
+        </Section>
+      )}
       <Section title="My Purchases">
         <div className="divide-y overflow-hidden rounded-2xl bg-card shadow-card">
           {livePurchases.length === 0 ? (

@@ -172,6 +172,8 @@ $wheel$;
 -- Spin availability:
 --   +1 for the caller's first approved package
 --   +1 for each direct recruit with at least one approved package
+--   +1 for each admin-approved withdrawal proof (WITHDRAWAL_PROOF.sql -
+--      run that script after this one; both define the same function)
 -- Every recorded spin (including "Try again") consumes one spin.
 drop function if exists public.lucky_wheel_spins_available();
 create or replace function public.lucky_wheel_spins_available()
@@ -208,6 +210,13 @@ as $wheel$
             where pu.user_id = friend.id
               and lower(coalesce(pu.status, '')) in ('approved', 'completed')
           )
+      )
+      -- +1 spin per admin-approved withdrawal proof screenshot.
+      + (
+        select count(*)
+        from public.withdrawal_proofs wp
+        where wp.user_id = me.id
+          and wp.status = 'approved'
       ) as total
     from me
   )

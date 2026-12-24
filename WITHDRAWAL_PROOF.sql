@@ -1,0 +1,291 @@
+-- Withdrawal proof screenshots: upload -> admin review -> +1 lucky spin
+-- Run this in the Supabase SQL Editor. Safe to re-run.
+--
+-- Flow:
+--   1) A withdrawal is approved by an admin (money already sent, up to 48h).
+--   2) The member uploads ONE screenshot image for that approved withdrawal
+--      from the Wallet page / /withdrawal-proof.
+--   3) The proof sits in 'pending' - nothing is credited yet.
+--   4) An admin reviews it in the member profile and approves or rejects it.
+--      Approval grants exactly 1 lucky-wheel spin (counted in
+--      lucky_wheel_spins_available()); rejection grants nothing and the
+--      member may upload a different image.
+--
+-- The spin is NOT instant on submit: like the withdrawal itself, the proof
+-- is only honoured after an admin sees and approves it.
+
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- Private proof storage (same pattern as recharge-proofs)
+-- ---------------------------------------------------------------------------
+insert into storage.buckets(id, name, public)
+values ('withdrawal-proofs', 'withdrawal-proofs', false)
+on conflict (id) do nothing;
+
+drop policy if exists "Users upload withdrawal proofs" on storage.objects;
+create policy "Users upload withdrawal proofs"
+  on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'withdrawal-proofs'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+drop policy if exists "Users and admins read withdrawal proofs" on storage.objects;
+create policy "Users and admins read withdrawal proofs"
+  on storage.objects for select to authenticated
+  using (
+    bucket_id = 'withdrawal-proofs'
+    and ((storage.foldername(name))[1] = auth.uid()::text or public.is_admin())
+  );
+
+-- ---------------------------------------------------------------------------
+-- One proof per approved withdrawal.
+-- ---------------------------------------------------------------------------
+create table if not exists public.withdrawal_proofs (
+  id uuid primary key default gen_random_uuid(),
+  withdrawal_id uuid not null unique
+    references public.wallet_ledger (id) on delete cascade,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  image_path text not null,
+  status text not null default 'pending'
+    check (status in ('pending', 'approved', 'rejected')),
+  spin_granted boolean not null default false,
+  submitted_at timestamptz not null default now(),
+  reviewed_at timestamptz,
+  reviewed_by uuid,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists withdrawal_proofs_user_idx
+  on public.withdrawal_proofs (user_id, submitted_at desc);
+
+alter table public.withdrawal_proofs enable row level security;
+
+drop policy if exists "Members read own withdrawal proofs"
+  on public.withdrawal_proofs;
+create policy "Members read own withdrawal proofs"
+  on public.withdrawal_proofs
+  for select
+  to authenticated
+  using (user_id = auth.uid() or public.is_admin());
+
+-- Writes go through the RPCs below only.
+
+-- ---------------------------------------------------------------------------
+-- Submit (or, after a rejection, replace) a proof image for an approved
+-- withdrawal. The image must already be uploaded to the member's own folder
+-- in the withdrawal-proofs bucket.
+-- ---------------------------------------------------------------------------
+create or replace function public.submit_withdrawal_proof(
+  p_withdrawal_id uuid,
+  p_image_path text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $proof$
+declare
+  v_user_id uuid := auth.uid();
+  v_row public.withdrawal_proofs%rowtype;
+begin
+  if v_user_id is null then
+    raise exception 'Authentication required';
+  end if;
+
+  if coalesce(btrim(p_image_path), '') = ''
+     or btrim(p_image_path) not like v_user_id::text || '/%' then
+    raise exception 'Invalid proof image';
+  end if;
+
+  if not exists (
+    select 1
+    from public.wallet_ledger l
+    where l.id = p_withdrawal_id
+      and l.user_id = v_user_id
+      and l.type = 'withdrawal'
+      and lower(coalesce(l.status, '')) = 'completed'
+  ) then
+    raise exception 'Only an approved withdrawal can have a proof';
+  end if;
+
+  if not exists (
+    select 1
+    from storage.objects o
+    where o.bucket_id = 'withdrawal-proofs'
+      and o.name = btrim(p_image_path)
+  ) then
+    raise exception 'Proof image was not uploaded';
+  end if;
+
+  select * into v_row
+  from public.withdrawal_proofs
+  where withdrawal_id = p_withdrawal_id
+  for update;
+
+  if found then
+    if v_row.status = 'approved' then
+      raise exception 'This withdrawal already has an approved proof';
+    end if;
+    if v_row.status = 'pending' then
+      raise exception 'Proof already submitted - waiting for admin review';
+    end if;
+
+    -- Rejected: the member may upload a corrected image.
+    update public.withdrawal_proofs
+    set image_path = btrim(p_image_path),
+        status = 'pending',
+        spin_granted = false,
+        submitted_at = now(),
+        updated_at = now(),
+        reviewed_at = null,
+        reviewed_by = null
+    where id = v_row.id
+    returning * into v_row;
+  else
+    insert into public.withdrawal_proofs (
+      withdrawal_id, user_id, image_path, status
+    ) values (
+      p_withdrawal_id, v_user_id, btrim(p_image_path), 'pending'
+    )
+    returning * into v_row;
+  end if;
+
+  return jsonb_build_object(
+    'id', v_row.id,
+    'withdrawal_id', v_row.withdrawal_id,
+    'status', v_row.status,
+    'spin_granted', v_row.spin_granted
+  );
+end;
+$proof$;
+
+-- ---------------------------------------------------------------------------
+-- Admin review. Approval is what earns the spin - submitting alone never
+-- credits anything. Idempotent: approving twice grants one spin total.
+-- ---------------------------------------------------------------------------
+create or replace function public.review_withdrawal_proof(
+  p_proof_id uuid,
+  p_approve boolean
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $proof$
+declare
+  v_row public.withdrawal_proofs%rowtype;
+begin
+  if auth.uid() is null or not public.is_admin() then
+    raise exception 'Admin access required';
+  end if;
+
+  select * into v_row
+  from public.withdrawal_proofs
+  where id = p_proof_id
+  for update;
+
+  if not found then
+    raise exception 'Proof not found';
+  end if;
+
+  if v_row.status = 'approved' and p_approve then
+    return jsonb_build_object(
+      'id', v_row.id,
+      'status', 'approved',
+      'spin_granted', v_row.spin_granted
+    );
+  end if;
+
+  if v_row.status = 'approved' and not p_approve then
+    raise exception 'An approved proof cannot be rejected';
+  end if;
+
+  update public.withdrawal_proofs
+  set status = case when p_approve then 'approved' else 'rejected' end,
+      spin_granted = p_approve,
+      reviewed_at = now(),
+      reviewed_by = auth.uid(),
+      updated_at = now()
+  where id = v_row.id
+  returning * into v_row;
+
+  return jsonb_build_object(
+    'id', v_row.id,
+    'status', v_row.status,
+    'spin_granted', v_row.spin_granted
+  );
+end;
+$proof$;
+
+-- ---------------------------------------------------------------------------
+-- Lucky wheel spins: approved withdrawal proofs earn +1 spin each.
+-- (Kept identical in LUCKY_WHEEL.sql - run WITHDRAWAL_PROOF.sql last, or
+-- re-run LUCKY_WHEEL.sql afterwards; both definitions include the bonus.)
+-- ---------------------------------------------------------------------------
+drop function if exists public.lucky_wheel_spins_available();
+create or replace function public.lucky_wheel_spins_available()
+returns integer
+language sql
+security definer
+stable
+set search_path = public
+as $wheel$
+  with me as (
+    select
+      p.id,
+      upper(regexp_replace(coalesce(p.member_id, ''), '[^a-zA-Z0-9]', '', 'g')) as code
+    from public.profiles p
+    where p.id = auth.uid()
+  ),
+  earned as (
+    select
+      case when exists (
+        select 1
+        from public.purchases pu
+        where pu.user_id = me.id
+          and lower(coalesce(pu.status, '')) in ('approved', 'completed')
+      ) then 1 else 0 end
+      + (
+        select count(distinct friend.id)
+        from public.profiles friend
+        join me on me.code <> ''
+          and upper(regexp_replace(coalesce(friend.referral_code, ''), '[^a-zA-Z0-9]', '', 'g')) = me.code
+        where friend.id <> me.id
+          and exists (
+            select 1
+            from public.purchases pu
+            where pu.user_id = friend.id
+              and lower(coalesce(pu.status, '')) in ('approved', 'completed')
+          )
+      )
+      -- +1 spin per admin-approved withdrawal proof screenshot.
+      + (
+        select count(*)
+        from public.withdrawal_proofs wp
+        where wp.user_id = me.id
+          and wp.status = 'approved'
+      ) as total
+    from me
+  )
+  select greatest(
+    coalesce((select total from earned), 0)
+      - (select count(*)::integer from public.lucky_wheel_spins where user_id = auth.uid()),
+    0
+  );
+$wheel$;
+
+revoke all on function public.submit_withdrawal_proof(uuid, text) from public;
+revoke all on function public.review_withdrawal_proof(uuid, boolean) from public;
+revoke all on function public.lucky_wheel_spins_available() from public;
+
+grant execute on function public.submit_withdrawal_proof(uuid, text)
+  to authenticated;
+grant execute on function public.review_withdrawal_proof(uuid, boolean)
+  to authenticated;
+grant execute on function public.lucky_wheel_spins_available()
+  to authenticated;
+
+notify pgrst, 'reload schema';

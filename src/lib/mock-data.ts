@@ -347,4 +347,15 @@ export type AdminUser = {
     amount: number;
     date: string;
   }[];
+  /** Withdrawal payment screenshots (see WITHDRAWAL_PROOF.sql). */
+  withdrawalProofs: {
+    id: string;
+    withdrawalId: string;
+    imagePath: string;
+    status: "pending" | "approved" | "rejected";
+    spinGranted: boolean;
+    amount: number;
+    date: string;
+    submittedAt: string;
+  }[];
 };
