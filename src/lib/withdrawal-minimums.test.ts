@@ -86,17 +86,15 @@ describe("lucky wheel wallet credit", () => {
   });
 
   it("pays Try again / 5 / 100 / 200 / 500 / 1,000 / 2,000 capped at ETB 2,000 in the backend", () => {
-    expect(sql).toMatch(
-      /v_labels constant text\[\] := array\[\s*'Try again', 'ETB 5', 'ETB 100', 'ETB 200', 'ETB 500', 'ETB 1,000', 'ETB 2,000'/,
-    );
+    // Explicit cumulative thresholds (no array indexing to collapse):
+    // regular >=100 on 30% of spins, VIP-boosted 44%.
+    expect(sql).toMatch(/when v_draw < 36 then 'Try again'/);
+    expect(sql).toMatch(/when v_draw < 70 then 'ETB 5'/);
+    expect(sql).toMatch(/when v_draw < 82 then 'ETB 100'/);
+    expect(sql).toMatch(/when v_draw < 98 then 'ETB 1,000'/);
+    expect(sql).toMatch(/when v_draw < 96 then 'ETB 1,000'/);
+    expect(sql).not.toMatch(/v_weights\[v_index\]/);
     expect(sql).toMatch(/v_amount := least\(greatest\(v_amount, 0\), 2000\)/);
-    // Rebalanced so 100+ lands regularly: >=100 is 30% regular / 44% VIP.
-    expect(sql).toMatch(
-      /v_regular_weights constant integer\[\] := array\[36, 34, 12, 8, 5, 3, 2\]/,
-    );
-    expect(sql).toMatch(
-      /v_vip_weights constant integer\[\] := array\[28, 28, 15, 11, 8, 6, 4\]/,
-    );
     expect(sql).toMatch(/when 'ETB 1,000' then 1000/);
     expect(sql).toMatch(/when 'ETB 2,000' then 2000\s*else 0/);
 

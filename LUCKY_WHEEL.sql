@@ -273,15 +273,7 @@ declare
     from public.platform_settings
     where key = 'lucky_wheel_boost_min_vip_tier'
   ), 2);
-  v_labels constant text[] := array[
-    'Try again', 'ETB 5', 'ETB 100', 'ETB 200', 'ETB 500', 'ETB 1,000', 'ETB 2,000'
-  ];
-  v_regular_weights constant integer[] := array[36, 34, 12, 8, 5, 3, 2];
-  v_vip_weights constant integer[] := array[28, 28, 15, 11, 8, 6, 4];
-  v_weights integer[];
   v_draw numeric;
-  v_cumulative numeric;
-  v_index integer;
   v_label text := 'Try again';
   v_amount numeric := 0;
   v_id uuid;
@@ -297,19 +289,30 @@ begin
     raise exception 'No spins available. Activate your package or invite a friend who activates theirs to earn one.';
   end if;
 
-  v_weights := case
-    when v_vip_tier >= v_boost_tier then v_vip_weights
-    else v_regular_weights
-  end;
+  -- Explicit cumulative thresholds, no array indexing:
+  -- regular  Try again <36, ETB 5 <70, 100 <82, 200 <90, 500 <95, 1,000 <98
+  -- VIP      Try again <28, ETB 5 <56, 100 <71, 200 <82, 500 <90, 1,000 <96
   v_draw := random() * 100;
-  v_cumulative := 0;
-  for v_index in 1 .. array_length(v_labels, 1) loop
-    v_cumulative := v_cumulative + v_weights[v_index];
-    if v_draw < v_cumulative then
-      v_label := v_labels[v_index];
-      exit;
-    end if;
-  end loop;
+  v_label := case
+    when v_vip_tier >= v_boost_tier then case
+      when v_draw < 28 then 'Try again'
+      when v_draw < 56 then 'ETB 5'
+      when v_draw < 71 then 'ETB 100'
+      when v_draw < 82 then 'ETB 200'
+      when v_draw < 90 then 'ETB 500'
+      when v_draw < 96 then 'ETB 1,000'
+      else 'ETB 2,000'
+    end
+    else case
+      when v_draw < 36 then 'Try again'
+      when v_draw < 70 then 'ETB 5'
+      when v_draw < 82 then 'ETB 100'
+      when v_draw < 90 then 'ETB 200'
+      when v_draw < 95 then 'ETB 500'
+      when v_draw < 98 then 'ETB 1,000'
+      else 'ETB 2,000'
+    end
+  end;
 
   v_amount := case v_label
     when 'ETB 5' then 5

@@ -13,7 +13,7 @@ select
       then 'STILL OLD backend (ETB 1-5) - re-run LUCKY_WHEEL.sql in Supabase'
     else 'UNKNOWN prize set - inspect the function source below'
   end as live_backend,
-  (src like '%array[36, 34, 12, 8, 5, 3, 2]%') as rebalanced_weights_live,
+  (src like '%when v_draw < 70 then%ETB 5%') as thresholds_live,
   (src like '%least(greatest(v_amount, 0), 2000)%') as cap_2000_live
 from (
   select prosrc as src
