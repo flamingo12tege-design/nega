@@ -206,8 +206,8 @@ function Page() {
             Try your luck
           </h2>
           <p className="relative mt-1 text-sm text-primary-foreground/75">
-            Spin to win up to {etb(2000)}. Most spins land on {etb(5)} or Try
-            again. Rewards are credited after verification.
+            Spin to win up to {etb(2000)}. Rewards are credited after
+            verification.
           </p>
         </section>
 
