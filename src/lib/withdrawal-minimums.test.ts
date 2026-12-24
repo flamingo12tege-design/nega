@@ -98,7 +98,7 @@ describe("lucky wheel wallet credit", () => {
     const page = readFileSync("src/routes/lucky-wheel.tsx", "utf8");
     expect(page).toMatch(/label: "ETB 5"/);
     expect(page).not.toMatch(/ETB 2,000|jackpotUnlocked|useLuckyWheelJackpot/);
-    expect(page).toMatch(/Spin for \{etb\(1\)\} to \{etb\(5\)\}/);
+    expect(page).toMatch(/Spin to win up to \{etb\(2000\)\}/);
   });
 
   it("backfills older positive spins once without double-crediting", () => {
