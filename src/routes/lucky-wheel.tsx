@@ -6,12 +6,7 @@ import luckyWheelIcon from "@/assets/lucky-wheel.webp";
 import { PageHeader } from "@/components/cas/AppShell";
 import { PaymentProofs } from "@/components/cas/PaymentProofs";
 import { RedeemSuccessModal } from "@/components/cas/RedeemSuccessModal";
-import {
-  queryKeys,
-  useLuckyWheelJackpot,
-  useLuckyWheelSpins,
-  useSessionUser,
-} from "@/lib/queries";
+import { queryKeys, useLuckyWheelSpins, useSessionUser } from "@/lib/queries";
 import { supabase } from "@/lib/supabase";
 import { etb, fmtDate } from "@/lib/format";
 import { walletQueryKey } from "@/lib/use-supabase-wallet";
@@ -48,7 +43,6 @@ function Page() {
   const { userId } = useSessionUser();
   const { data: spinStatus, isLoading: spinsLoading } =
     useLuckyWheelSpins(userId);
-  const { data: jackpotUnlocked = false } = useLuckyWheelJackpot(userId);
   const [spinning, setSpinning] = useState(false);
   const [rotation, setRotation] = useState(0);
   const [result, setResult] = useState<string | null>(null);
@@ -59,16 +53,15 @@ function Page() {
   const spinsRuleUnavailable = spinStatus?.unavailable ?? false;
   const spinsError = spinStatus?.error ?? null;
 
-  // ETB 2,000 is a rare members-only slice; the server controls the odds.
+  // Every prize is ETB 1-5 (backend-capped); the server controls the odds.
   // Colours stay inside the CAS navy / orange / success / warning family.
   const segments = [
-    { label: "ETB 10", color: "#16a34a" },
+    { label: "ETB 1", color: "#16a34a" },
     { label: "Try again", color: "#64748b" },
-    { label: "ETB 20", color: "#f59e0b" },
-    { label: "ETB 30", color: "#0b2855" },
-    { label: "ETB 40", color: "#dc2626" },
-    { label: "ETB 50", color: "#b45309" },
-    ...(jackpotUnlocked ? [{ label: "ETB 2,000", color: "#eab308" }] : []),
+    { label: "ETB 2", color: "#f59e0b" },
+    { label: "ETB 3", color: "#0b2855" },
+    { label: "ETB 4", color: "#dc2626" },
+    { label: "ETB 5", color: "#b45309" },
   ];
   const slice = 360 / segments.length;
 
@@ -102,7 +95,7 @@ function Page() {
     setSpinning(true);
 
     // The server owns the weighted draw and spends the earned spin, so the
-    // client cannot force ETB 50 or the jackpot.
+    // client cannot force ETB 5.
     const { data, error } = await supabase.rpc("spin_lucky_wheel");
     await queryClient.invalidateQueries({
       queryKey: queryKeys.luckyWheelSpins(userId ?? "anon"),
@@ -211,7 +204,7 @@ function Page() {
             Try your luck
           </h2>
           <p className="relative mt-1 text-sm text-primary-foreground/75">
-            Spin for {etb(10)} to {etb(50)}. Most spins land on {etb(10)} or Try
+            Spin for {etb(1)} to {etb(5)}. Most spins land on {etb(1)} or Try
             again. Rewards are credited after verification.
           </p>
         </section>
@@ -315,12 +308,6 @@ function Page() {
                   ? "Spin rules unavailable"
                   : `${spinsAvailable} spin${spinsAvailable === 1 ? "" : "s"} available`}
             </span>
-
-            {jackpotUnlocked && (
-              <span className="rounded-full bg-warning/20 px-4 py-1.5 text-xs font-bold text-primary">
-                {etb(2000)} jackpot unlocked
-              </span>
-            )}
 
             {!spinsLoading && spinsAvailable === 0 && (
               <p className="max-w-xs text-center text-xs leading-5 text-muted-foreground">

@@ -85,6 +85,22 @@ describe("lucky wheel wallet credit", () => {
     );
   });
 
+  it("caps every spin win at ETB 5 in the backend", () => {
+    expect(sql).toMatch(
+      /v_labels constant text\[\] := array\[\s*'Try again', 'ETB 1', 'ETB 2', 'ETB 3', 'ETB 4', 'ETB 5'/,
+    );
+    expect(sql).toMatch(/v_amount := least\(greatest\(v_amount, 0\), 5\)/);
+    expect(sql).not.toMatch(/v_label := 'ETB 2,000'/);
+    expect(sql).not.toMatch(
+      /when 'ETB 50' then 50\s*end;\s*\n\s*insert into public\.lucky_wheel_spins/,
+    );
+
+    const page = readFileSync("src/routes/lucky-wheel.tsx", "utf8");
+    expect(page).toMatch(/label: "ETB 5"/);
+    expect(page).not.toMatch(/ETB 2,000|jackpotUnlocked|useLuckyWheelJackpot/);
+    expect(page).toMatch(/Spin for \{etb\(1\)\} to \{etb\(5\)\}/);
+  });
+
   it("backfills older positive spins once without double-crediting", () => {
     expect(sql).toMatch(
       /not exists \([\s\S]*?l\.type = 'lucky_wheel'[\s\S]*?l\.reference_id = s\.id/,

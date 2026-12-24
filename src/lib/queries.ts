@@ -17,8 +17,6 @@ export const queryKeys = {
   withdrawalProofs: (userId: string) => ["withdrawal-proofs", userId] as const,
   teamCommission: ["team-commission"] as const,
   luckyWheelSpins: (userId: string) => ["lucky-wheel-spins", userId] as const,
-  luckyWheelJackpot: (userId: string) =>
-    ["lucky-wheel-jackpot", userId] as const,
   platformSettings: ["platform-settings"] as const,
   withdrawalSecurity: ["withdrawal-security"] as const,
 };
@@ -318,24 +316,6 @@ export function useLuckyWheelSpins(userId: string | null) {
     },
     staleTime: 30_000,
     gcTime: 5 * 60_000,
-    refetchOnWindowFocus: false,
-  });
-}
-
-/** ETB 2,000 is reserved for locked-package / upper-tier VIP members. */
-export function useLuckyWheelJackpot(userId: string | null) {
-  return useQuery({
-    queryKey: queryKeys.luckyWheelJackpot(userId ?? "anon"),
-    enabled: Boolean(userId),
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc(
-        "lucky_wheel_jackpot_unlocked",
-      );
-      if (error) return false;
-      return data === true;
-    },
-    staleTime: 5 * 60_000,
-    gcTime: 30 * 60_000,
     refetchOnWindowFocus: false,
   });
 }

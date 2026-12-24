@@ -2,11 +2,11 @@
 -- Run this in the Supabase SQL Editor. Safe to re-run.
 --
 -- The server picks the prize with weighted odds, so the client cannot choose
--- ETB 50 every time. Spin eligibility is checked inside the secure functions.
+-- ETB 5 every time. Spin eligibility is checked inside the secure functions.
 --
--- Wheel prizes: ETB 10 / 20 / 30 / 40 / 50 / Try again.
--- Weighting favors ETB 10 and Try again. The ETB 2,000 slice is gated by
--- platform settings.
+-- Wheel prizes: ETB 1 / 2 / 3 / 4 / 5 / Try again. EVERY win is capped at
+-- ETB 5 in the backend (there is no jackpot anymore). Weighting favors
+-- ETB 1 and Try again. Historic spins keep their original labels/amounts.
 
 reset role;
 
@@ -82,6 +82,11 @@ on conflict (key) do nothing;
 -- Unknown labels become "Try again" so they satisfy the strict constraint.
 update public.lucky_wheel_spins
 set prize_label = case btrim(prize_label)
+      when 'ETB 1' then 'ETB 1'
+      when 'ETB 2' then 'ETB 2'
+      when 'ETB 3' then 'ETB 3'
+      when 'ETB 4' then 'ETB 4'
+      when 'ETB 5' then 'ETB 5'
       when 'ETB 10' then 'ETB 10'
       when 'ETB 20' then 'ETB 20'
       when 'ETB 30' then 'ETB 30'
@@ -97,6 +102,11 @@ set prize_label = case btrim(prize_label)
       else 'Try again'
     end,
     amount = case btrim(prize_label)
+      when 'ETB 1' then 1
+      when 'ETB 2' then 2
+      when 'ETB 3' then 3
+      when 'ETB 4' then 4
+      when 'ETB 5' then 5
       when 'ETB 10' then 10
       when 'ETB 20' then 20
       when 'ETB 30' then 30
@@ -120,11 +130,17 @@ alter table public.lucky_wheel_spins
     (btrim(prize_label) = 'Try again' and amount = 0)
     or (
       btrim(prize_label) in (
+        'ETB 1', 'ETB 2', 'ETB 3', 'ETB 4', 'ETB 5',
         'ETB 10', 'ETB 20', 'ETB 30', 'ETB 40', 'ETB 50',
         'ETB 100', 'ETB 200', 'ETB 500', 'ETB 2,000',
         'ETB 80', 'ETB 150', 'ETB 300'
       )
       and amount = case btrim(prize_label)
+        when 'ETB 1' then 1
+        when 'ETB 2' then 2
+        when 'ETB 3' then 3
+        when 'ETB 4' then 4
+        when 'ETB 5' then 5
         when 'ETB 10' then 10
         when 'ETB 20' then 20
         when 'ETB 30' then 30
@@ -232,7 +248,7 @@ drop function if exists public.record_lucky_wheel_win(text, numeric);
 drop function if exists public.spin_lucky_wheel();
 
 -- The server picks the prize with weighted odds, so the client cannot choose
--- ETB 50 every time.
+-- ETB 5 every time. Every win is hard-capped at ETB 5 (jackpot removed).
 create or replace function public.spin_lucky_wheel()
 returns jsonb
 language plpgsql
@@ -254,13 +270,8 @@ declare
     from public.platform_settings
     where key = 'lucky_wheel_boost_min_vip_tier'
   ), 2);
-  v_jackpot_chance numeric := greatest(0, least(100, coalesce((
-    select case when value ~ '^[0-9]+(\.[0-9]+)?$' then value::numeric end
-    from public.platform_settings
-    where key = 'lucky_wheel_jackpot_chance_percent'
-  ), 1)));
   v_labels constant text[] := array[
-    'Try again', 'ETB 10', 'ETB 20', 'ETB 30', 'ETB 40', 'ETB 50'
+    'Try again', 'ETB 1', 'ETB 2', 'ETB 3', 'ETB 4', 'ETB 5'
   ];
   v_regular_weights constant integer[] := array[42, 38, 10, 5, 3, 2];
   v_vip_weights constant integer[] := array[30, 30, 18, 10, 7, 5];
@@ -297,21 +308,17 @@ begin
     end if;
   end loop;
 
-  -- Rare jackpot: locked packages and VIP5+ only, default 1% chance.
-  if public.lucky_wheel_jackpot_unlocked()
-     and random() * 100 < v_jackpot_chance then
-    v_label := 'ETB 2,000';
-  end if;
-
   v_amount := case v_label
-    when 'ETB 10' then 10
-    when 'ETB 20' then 20
-    when 'ETB 30' then 30
-    when 'ETB 40' then 40
-    when 'ETB 50' then 50
-    when 'ETB 2,000' then 2000
+    when 'ETB 1' then 1
+    when 'ETB 2' then 2
+    when 'ETB 3' then 3
+    when 'ETB 4' then 4
+    when 'ETB 5' then 5
     else 0
   end;
+
+  -- Hard backend cap: no spin can ever pay more than ETB 5.
+  v_amount := least(greatest(v_amount, 0), 5);
 
   insert into public.lucky_wheel_spins (user_id, prize_label, amount)
   values (v_user_id, v_label, v_amount)
