@@ -4,9 +4,9 @@
 -- The server picks the prize with weighted odds, so the client cannot choose
 -- ETB 5 every time. Spin eligibility is checked inside the secure functions.
 --
--- Wheel prizes: ETB 1 / 2 / 3 / 4 / 5 / Try again. EVERY win is capped at
--- ETB 5 in the backend (there is no jackpot anymore). Weighting favors
--- ETB 1 and Try again. Historic spins keep their original labels/amounts.
+-- Wheel prizes: Try again / ETB 5 / 100 / 200 / 500 / 1,000 / 2,000.
+-- EVERY win is capped at ETB 2,000 in the backend. Weighting favors
+-- ETB 5 and Try again. Historic spins keep their original labels/amounts.
 
 reset role;
 
@@ -95,6 +95,7 @@ set prize_label = case btrim(prize_label)
       when 'ETB 100' then 'ETB 100'
       when 'ETB 200' then 'ETB 200'
       when 'ETB 500' then 'ETB 500'
+      when 'ETB 1,000' then 'ETB 1,000'
       when 'ETB 2,000' then 'ETB 2,000'
       when 'ETB 80' then 'ETB 80'
       when 'ETB 150' then 'ETB 150'
@@ -115,6 +116,7 @@ set prize_label = case btrim(prize_label)
       when 'ETB 100' then 100
       when 'ETB 200' then 200
       when 'ETB 500' then 500
+      when 'ETB 1,000' then 1000
       when 'ETB 2,000' then 2000
       when 'ETB 80' then 80
       when 'ETB 150' then 150
@@ -132,7 +134,7 @@ alter table public.lucky_wheel_spins
       btrim(prize_label) in (
         'ETB 1', 'ETB 2', 'ETB 3', 'ETB 4', 'ETB 5',
         'ETB 10', 'ETB 20', 'ETB 30', 'ETB 40', 'ETB 50',
-        'ETB 100', 'ETB 200', 'ETB 500', 'ETB 2,000',
+        'ETB 100', 'ETB 200', 'ETB 500', 'ETB 1,000', 'ETB 2,000',
         'ETB 80', 'ETB 150', 'ETB 300'
       )
       and amount = case btrim(prize_label)
@@ -149,6 +151,7 @@ alter table public.lucky_wheel_spins
         when 'ETB 100' then 100
         when 'ETB 200' then 200
         when 'ETB 500' then 500
+        when 'ETB 1,000' then 1000
         when 'ETB 2,000' then 2000
         when 'ETB 80' then 80
         when 'ETB 150' then 150
@@ -248,7 +251,7 @@ drop function if exists public.record_lucky_wheel_win(text, numeric);
 drop function if exists public.spin_lucky_wheel();
 
 -- The server picks the prize with weighted odds, so the client cannot choose
--- ETB 5 every time. Every win is hard-capped at ETB 5 (jackpot removed).
+-- the ETB 2,000 slice every time. Every win is hard-capped at ETB 2,000.
 create or replace function public.spin_lucky_wheel()
 returns jsonb
 language plpgsql
@@ -271,10 +274,10 @@ declare
     where key = 'lucky_wheel_boost_min_vip_tier'
   ), 2);
   v_labels constant text[] := array[
-    'Try again', 'ETB 1', 'ETB 2', 'ETB 3', 'ETB 4', 'ETB 5'
+    'Try again', 'ETB 5', 'ETB 100', 'ETB 200', 'ETB 500', 'ETB 1,000', 'ETB 2,000'
   ];
-  v_regular_weights constant integer[] := array[42, 38, 10, 5, 3, 2];
-  v_vip_weights constant integer[] := array[30, 30, 18, 10, 7, 5];
+  v_regular_weights constant integer[] := array[42, 36, 12, 5, 3, 1, 1];
+  v_vip_weights constant integer[] := array[30, 28, 18, 12, 7, 3, 2];
   v_weights integer[];
   v_draw numeric;
   v_cumulative numeric;
@@ -309,16 +312,17 @@ begin
   end loop;
 
   v_amount := case v_label
-    when 'ETB 1' then 1
-    when 'ETB 2' then 2
-    when 'ETB 3' then 3
-    when 'ETB 4' then 4
     when 'ETB 5' then 5
+    when 'ETB 100' then 100
+    when 'ETB 200' then 200
+    when 'ETB 500' then 500
+    when 'ETB 1,000' then 1000
+    when 'ETB 2,000' then 2000
     else 0
   end;
 
-  -- Hard backend cap: no spin can ever pay more than ETB 5.
-  v_amount := least(greatest(v_amount, 0), 5);
+  -- Hard backend cap: no spin can ever pay more than ETB 2,000.
+  v_amount := least(greatest(v_amount, 0), 2000);
 
   insert into public.lucky_wheel_spins (user_id, prize_label, amount)
   values (v_user_id, v_label, v_amount)

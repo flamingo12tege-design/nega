@@ -53,15 +53,17 @@ function Page() {
   const spinsRuleUnavailable = spinStatus?.unavailable ?? false;
   const spinsError = spinStatus?.error ?? null;
 
-  // Every prize is ETB 1-5 (backend-capped); the server controls the odds.
+  // Prizes are Try again / ETB 5 / 100 / 200 / 500 / 1,000 / 2,000
+  // (backend-capped at ETB 2,000); the server controls the odds.
   // Colours stay inside the CAS navy / orange / success / warning family.
   const segments = [
-    { label: "ETB 1", color: "#16a34a" },
+    { label: "ETB 5", color: "#16a34a" },
     { label: "Try again", color: "#64748b" },
-    { label: "ETB 2", color: "#f59e0b" },
-    { label: "ETB 3", color: "#0b2855" },
-    { label: "ETB 4", color: "#dc2626" },
-    { label: "ETB 5", color: "#b45309" },
+    { label: "ETB 100", color: "#f59e0b" },
+    { label: "ETB 200", color: "#0b2855" },
+    { label: "ETB 500", color: "#dc2626" },
+    { label: "ETB 1,000", color: "#b45309" },
+    { label: "ETB 2,000", color: "#eab308" },
   ];
   const slice = 360 / segments.length;
 
@@ -95,7 +97,7 @@ function Page() {
     setSpinning(true);
 
     // The server owns the weighted draw and spends the earned spin, so the
-    // client cannot force ETB 5.
+    // client cannot force the ETB 2,000 slice.
     const { data, error } = await supabase.rpc("spin_lucky_wheel");
     await queryClient.invalidateQueries({
       queryKey: queryKeys.luckyWheelSpins(userId ?? "anon"),
@@ -204,7 +206,7 @@ function Page() {
             Try your luck
           </h2>
           <p className="relative mt-1 text-sm text-primary-foreground/75">
-            Spin to win up to {etb(2000)}. Most spins land on {etb(1)} or Try
+            Spin to win up to {etb(2000)}. Most spins land on {etb(5)} or Try
             again. Rewards are credited after verification.
           </p>
         </section>

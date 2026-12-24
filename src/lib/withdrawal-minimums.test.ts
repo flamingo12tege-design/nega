@@ -85,19 +85,18 @@ describe("lucky wheel wallet credit", () => {
     );
   });
 
-  it("caps every spin win at ETB 5 in the backend", () => {
+  it("pays Try again / 5 / 100 / 200 / 500 / 1,000 / 2,000 capped at ETB 2,000 in the backend", () => {
     expect(sql).toMatch(
-      /v_labels constant text\[\] := array\[\s*'Try again', 'ETB 1', 'ETB 2', 'ETB 3', 'ETB 4', 'ETB 5'/,
+      /v_labels constant text\[\] := array\[\s*'Try again', 'ETB 5', 'ETB 100', 'ETB 200', 'ETB 500', 'ETB 1,000', 'ETB 2,000'/,
     );
-    expect(sql).toMatch(/v_amount := least\(greatest\(v_amount, 0\), 5\)/);
-    expect(sql).not.toMatch(/v_label := 'ETB 2,000'/);
-    expect(sql).not.toMatch(
-      /when 'ETB 50' then 50\s*end;\s*\n\s*insert into public\.lucky_wheel_spins/,
-    );
+    expect(sql).toMatch(/v_amount := least\(greatest\(v_amount, 0\), 2000\)/);
+    expect(sql).toMatch(/when 'ETB 1,000' then 1000/);
+    expect(sql).toMatch(/when 'ETB 2,000' then 2000\s*else 0/);
 
     const page = readFileSync("src/routes/lucky-wheel.tsx", "utf8");
     expect(page).toMatch(/label: "ETB 5"/);
-    expect(page).not.toMatch(/ETB 2,000|jackpotUnlocked|useLuckyWheelJackpot/);
+    expect(page).toMatch(/label: "ETB 1,000"/);
+    expect(page).toMatch(/label: "ETB 2,000"/);
     expect(page).toMatch(/Spin to win up to \{etb\(2000\)\}/);
   });
 
