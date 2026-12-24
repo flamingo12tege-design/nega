@@ -11,6 +11,7 @@ type ApprovedProof = {
   date: string | null;
   approved_at: string | null;
   image_path: string;
+  caption: string | null;
   url: string | null;
 };
 
@@ -18,8 +19,8 @@ type ApprovedProof = {
  * Animated carousel of admin-approved withdrawal payment screenshots (see
  * WITHDRAWAL_PROOF.sql). Pending and rejected proofs never appear here.
  * Shown on Home and on the Lucky Wheel page. Tapping a slide opens the full
- * /proofs gallery at that screenshot, where customers can scroll all proofs
- * and add text comments.
+ * /proofs gallery at that screenshot. View-only: customers see the approved
+ * proof and the optional words the member added when uploading.
  */
 export function PaymentProofs() {
   const navigate = useNavigate();
@@ -54,6 +55,7 @@ export function PaymentProofs() {
             date: row["date"] ? String(row["date"]) : null,
             approved_at: row["approved_at"] ? String(row["approved_at"]) : null,
             image_path: imagePath,
+            caption: row["caption"] ? String(row["caption"]) : null,
             url: signed?.signedUrl ?? null,
           };
         }),
@@ -130,7 +132,7 @@ export function PaymentProofs() {
       </div>
       <p className="mt-1 text-xs leading-5 text-muted-foreground">
         Real CAS payouts, approved by our team. Tap a screenshot to see all
-        proofs and join the discussion.
+        payment proofs.
       </p>
 
       {loading ? (
@@ -182,6 +184,11 @@ export function PaymentProofs() {
                     {proof.date ? ` · ${fmtDate(proof.date)}` : ""} · approved
                     payout
                   </span>
+                  {proof.caption && (
+                    <span className="mt-0.5 block truncate text-[11px] italic text-white/75">
+                      “{proof.caption}”
+                    </span>
+                  )}
                 </span>
               </button>
             ))}

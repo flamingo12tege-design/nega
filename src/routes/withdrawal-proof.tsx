@@ -104,6 +104,8 @@ function Page() {
   const [preview, setPreview] = useState("");
   const [fileName, setFileName] = useState("");
   const [fileError, setFileError] = useState("");
+  /** Optional words shown with the approved proof. View-only for everyone else. */
+  const [caption, setCaption] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -113,6 +115,7 @@ function Page() {
     setPreview("");
     setFileName("");
     setFileError("");
+    setCaption("");
   }, [selected?.id]);
 
   useEffect(
@@ -166,6 +169,7 @@ function Page() {
     const { error } = await supabase.rpc("submit_withdrawal_proof", {
       p_withdrawal_id: selected.id,
       p_image_path: path,
+      p_caption: caption.trim() || null,
     });
     setSubmitting(false);
 
@@ -184,6 +188,7 @@ function Page() {
     setFile(null);
     setPreview("");
     setFileName("");
+    setCaption("");
     toast.success("Proof submitted", {
       description:
         "Waiting for admin review — your +1 lucky spin is added after approval.",
@@ -345,6 +350,24 @@ function Page() {
                     </p>
                   </div>
                 )}
+                <label className="mt-3 block">
+                  <span className="text-xs font-bold text-primary">
+                    Add a few words{" "}
+                    <span className="font-semibold text-muted-foreground">
+                      (optional)
+                    </span>
+                  </span>
+                  <input
+                    value={caption}
+                    onChange={(e) => setCaption(e.target.value)}
+                    maxLength={200}
+                    placeholder="e.g. Received my payout in 2 days. Thank you CAS!"
+                    className="mt-1.5 w-full rounded-xl border bg-surface px-3 py-2.5 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-ring/30"
+                  />
+                  <span className="mt-1 block text-[11px] text-muted-foreground">
+                    Shown with your screenshot after admin approval.
+                  </span>
+                </label>
                 <button
                   type="button"
                   disabled={!file || submitting}

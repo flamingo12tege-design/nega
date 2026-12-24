@@ -1,19 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
-import {
-  BadgeCheck,
-  Camera,
-  Loader2,
-  MessageCircle,
-  Send,
-  Trash2,
-  X,
-} from "lucide-react";
+import { BadgeCheck, Camera, Loader2, X } from "lucide-react";
 import { etb, fmtDate, fmtDateTime } from "@/lib/format";
 import { PageHeader } from "@/components/cas/AppShell";
 import { supabase } from "@/lib/supabase";
-import { useSessionUser } from "@/lib/queries";
 
 export const Route = createFileRoute("/proofs")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -24,14 +14,12 @@ export const Route = createFileRoute("/proofs")({
       { title: "Payment Proofs · CAS" },
       {
         name: "description",
-        content:
-          "See real CAS withdrawal payment proofs approved by our team, and join the discussion.",
+        content: "See real CAS withdrawal payment proofs approved by our team.",
       },
       { property: "og:title", content: "Payment Proofs · CAS" },
       {
         property: "og:description",
-        content:
-          "See real CAS withdrawal payment proofs approved by our team, and join the discussion.",
+        content: "See real CAS withdrawal payment proofs approved by our team.",
       },
     ],
   }),
@@ -47,16 +35,9 @@ type Proof = {
   date: string | null;
   approved_at: string | null;
   image_path: string;
-  comment_count: number;
+  /** Optional words the member added when uploading (never customer chat). */
+  caption: string | null;
   url: string | null;
-};
-
-type ProofComment = {
-  id: string;
-  member_id: string | null;
-  body: string;
-  created_at: string;
-  is_own: boolean;
 };
 
 async function signProofs(
@@ -77,168 +58,15 @@ async function signProofs(
         date: row["date"] ? String(row["date"]) : null,
         approved_at: row["approved_at"] ? String(row["approved_at"]) : null,
         image_path: imagePath,
-        comment_count: Number(row["comment_count"]) || 0,
+        caption: row["caption"] ? String(row["caption"]) : null,
         url: signed?.signedUrl ?? null,
       };
     }),
   );
 }
 
-function ProofComments({ proofId }: { proofId: string }) {
-  const { userId } = useSessionUser();
-  const [comments, setComments] = useState<ProofComment[]>([]);
-  const [draft, setDraft] = useState("");
-  const [sending, setSending] = useState(false);
-  const [loaded, setLoaded] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      const { data, error } = await supabase.rpc(
-        "get_withdrawal_proof_comments",
-        { p_proof_id: proofId },
-      );
-      if (cancelled) return;
-      if (!error && Array.isArray(data)) {
-        setComments(
-          data.map((row) => ({
-            id: String(row["id"] ?? ""),
-            member_id: row["member_id"] ? String(row["member_id"]) : null,
-            body: String(row["body"] ?? ""),
-            created_at: String(row["created_at"] ?? ""),
-            is_own: row["is_own"] === true,
-          })),
-        );
-      }
-      setLoaded(true);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [proofId]);
-
-  const submit = async () => {
-    const body = draft.trim();
-    if (!body || sending) return;
-    if (body.length > 500) {
-      toast.error("Comment is too long", {
-        description: "Keep comments under 500 characters.",
-      });
-      return;
-    }
-    setSending(true);
-    const { data, error } = await supabase.rpc("add_withdrawal_proof_comment", {
-      p_proof_id: proofId,
-      p_body: body,
-    });
-    setSending(false);
-    if (error) {
-      const missing = /find the function|does not exist|schema cache/i.test(
-        error.message,
-      );
-      toast.error("Could not post comment", {
-        description: missing
-          ? "Comments are not available yet. Please contact support."
-          : error.message,
-      });
-      return;
-    }
-    const row = data as Record<string, unknown> | null;
-    setComments((current) => [
-      ...current,
-      {
-        id: String(row?.["id"] ?? ""),
-        member_id: row?.["member_id"] ? String(row["member_id"]) : null,
-        body: String(row?.["body"] ?? body),
-        created_at: String(row?.["created_at"] ?? new Date().toISOString()),
-        is_own: true,
-      },
-    ]);
-    setDraft("");
-  };
-
-  const remove = async (commentId: string) => {
-    const { error } = await supabase.rpc("delete_withdrawal_proof_comment", {
-      p_comment_id: commentId,
-    });
-    if (error) {
-      toast.error("Could not delete comment", {
-        description: error.message,
-      });
-      return;
-    }
-    setComments((current) => current.filter((c) => c.id !== commentId));
-  };
-
-  return (
-    <div className="border-t border-border/60 px-4 py-3">
-      <p className="flex items-center gap-1.5 text-xs font-bold text-primary">
-        <MessageCircle className="h-3.5 w-3.5" />
-        Comments{loaded && comments.length > 0 ? ` (${comments.length})` : ""}
-      </p>
-
-      {loaded && comments.length === 0 ? (
-        <p className="mt-2 text-xs text-muted-foreground">
-          No comments yet — be the first to congratulate this member.
-        </p>
-      ) : (
-        <div className="mt-2 space-y-2.5">
-          {comments.map((comment) => (
-            <div key={comment.id} className="flex items-start gap-2">
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-[11px] font-bold text-primary">
-                  {comment.member_id ?? "CAS member"}
-                  <span className="ml-1.5 font-normal text-muted-foreground">
-                    {comment.created_at ? fmtDate(comment.created_at) : ""}
-                  </span>
-                </p>
-                <p className="break-words text-sm leading-5">{comment.body}</p>
-              </div>
-              {comment.is_own && (
-                <button
-                  type="button"
-                  aria-label="Delete your comment"
-                  onClick={() => void remove(comment.id)}
-                  className="press shrink-0 rounded-lg p-1.5 text-muted-foreground transition hover:bg-muted hover:text-destructive"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-
-      <div className="mt-3 flex items-center gap-2">
-        <input
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") void submit();
-          }}
-          maxLength={500}
-          placeholder={userId ? "Write a comment..." : "Log in to comment"}
-          disabled={!userId}
-          className="min-w-0 flex-1 rounded-xl border bg-surface px-3 py-2.5 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-ring/30 disabled:opacity-60"
-        />
-        <button
-          type="button"
-          disabled={!userId || !draft.trim() || sending}
-          onClick={() => void submit()}
-          aria-label="Post comment"
-          className="press grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-accent text-accent-foreground transition hover:bg-accent/90 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {sending ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <Send className="h-4 w-4" />
-          )}
-        </button>
-      </div>
-    </div>
-  );
-}
-
+// View-only gallery: customers can see approved proofs (and the uploader's
+// own optional words) but cannot comment or chat.
 function Page() {
   const { proof: requestedId } = Route.useSearch();
   const [proofs, setProofs] = useState<Proof[]>([]);
@@ -319,8 +147,8 @@ function Page() {
       <div className="mx-5 mt-5 space-y-4 pb-4">
         <p className="flex items-start gap-1.5 rounded-xl bg-muted px-3 py-2.5 text-xs leading-5 text-muted-foreground">
           <BadgeCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" />
-          Every screenshot below belongs to an approved CAS withdrawal.
-          Congratulate members and ask questions in the comments.
+          Every screenshot below belongs to an approved CAS withdrawal. Tap any
+          image to enlarge it.
         </p>
 
         {loading ? (
@@ -377,7 +205,11 @@ function Page() {
                 )}
               </button>
 
-              <ProofComments proofId={proof.id} />
+              {proof.caption && (
+                <p className="break-words px-4 py-3 text-sm leading-5 text-foreground">
+                  “{proof.caption}”
+                </p>
+              )}
             </article>
           ))
         )}
@@ -411,6 +243,11 @@ function Page() {
             {etb(selected.amount)} · {selected.member_id ?? "CAS member"}
             {selected.date ? ` · ${fmtDateTime(selected.date)}` : ""}
           </p>
+          {selected.caption && (
+            <p className="max-w-md text-center text-sm leading-5 text-white/85">
+              “{selected.caption}”
+            </p>
+          )}
           <span className="flex items-center gap-1.5 text-xs font-semibold text-white/70">
             <X className="h-3.5 w-3.5" /> Tap anywhere to close
           </span>

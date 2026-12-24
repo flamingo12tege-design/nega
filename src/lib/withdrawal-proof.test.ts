@@ -23,7 +23,7 @@ describe("withdrawal proof screenshots", () => {
     expect(s).toMatch(/spin_granted boolean not null default false/);
     // Submit path inserts pending and keeps spin_granted false.
     expect(s).toMatch(
-      /values \(\s*p_withdrawal_id, v_user_id, btrim\(p_image_path\), 'pending'/,
+      /values \(\s*p_withdrawal_id, v_user_id, btrim\(p_image_path\),[\s\S]*?'pending'/,
     );
     // Review path is admin-only and is the only place spin_granted turns on.
     expect(s).toMatch(/not public\.is_admin\(\)/);
@@ -102,31 +102,38 @@ describe("withdrawal proof screenshots", () => {
     expect(page).toMatch(/scrollIntoView/);
   });
 
-  it("lets customers comment on approved proofs as text", () => {
+  it("is view-only for customers; only the uploader's optional words show", () => {
     const s = sql();
+    // Caption lives on the proof row, written at upload time.
+    expect(s).toMatch(/add column if not exists caption text/);
+    expect(s).toMatch(/char_length\(caption\) <= 200/);
+    expect(s).toMatch(/p_caption text default null/);
     expect(s).toMatch(
-      /create table if not exists public\.withdrawal_proof_comments/,
+      /caption = nullif\(btrim\(coalesce\(p_caption, ''\)\), ''\)/,
     );
-    expect(s).toMatch(/char_length\(btrim\(body\)\) between 1 and 500/);
+    expect(s).toMatch(/'caption', wp\.caption/);
+    // Customer commenting is switched off at the database level.
     expect(s).toMatch(
-      /create or replace function public\.add_withdrawal_proof_comment/,
-    );
-    expect(s).toMatch(/Comments are only open on approved payment proofs/);
-    expect(s).toMatch(
-      /create or replace function public\.get_withdrawal_proof_comments/,
-    );
-    expect(s).toMatch(
-      /create or replace function public\.delete_withdrawal_proof_comment/,
-    );
-    expect(s).toMatch(
-      /grant execute on function public\.add_withdrawal_proof_comment\(uuid, text\)\s*to authenticated/,
+      /revoke execute on function public\.add_withdrawal_proof_comment\(uuid, text\) from authenticated/,
     );
 
     const page = readFileSync("src/routes/proofs.tsx", "utf8");
-    expect(page).toMatch(/add_withdrawal_proof_comment/);
-    expect(page).toMatch(/get_withdrawal_proof_comments/);
-    expect(page).toMatch(/delete_withdrawal_proof_comment/);
-    expect(page).toMatch(/Write a comment/);
+    expect(page).not.toMatch(/add_withdrawal_proof_comment/);
+    expect(page).not.toMatch(/get_withdrawal_proof_comments/);
+    expect(page).not.toMatch(/Write a comment/);
+    expect(page).not.toMatch(/join the discussion/i);
+    expect(page).toMatch(/proof\.caption/);
+
+    const upload = readFileSync("src/routes/withdrawal-proof.tsx", "utf8");
+    expect(upload).toMatch(/Add a few words/);
+    expect(upload).toMatch(/p_caption: caption\.trim\(\) \|\| null/);
+
+    const carousel = readFileSync(
+      "src/components/cas/PaymentProofs.tsx",
+      "utf8",
+    );
+    expect(carousel).not.toMatch(/join the discussion/i);
+    expect(carousel).toMatch(/proof\.caption/);
   });
 
   it("wires the member page, wallet card and admin review", () => {

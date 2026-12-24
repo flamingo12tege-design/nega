@@ -58,6 +58,11 @@ create table if not exists public.withdrawal_proofs (
   updated_at timestamptz not null default now()
 );
 
+-- Optional words the member adds when uploading (shown with the proof).
+alter table public.withdrawal_proofs
+  add column if not exists caption text
+    check (caption is null or char_length(caption) <= 200);
+
 create index if not exists withdrawal_proofs_user_idx
   on public.withdrawal_proofs (user_id, submitted_at desc);
 
@@ -78,9 +83,11 @@ create policy "Members read own withdrawal proofs"
 -- withdrawal. The image must already be uploaded to the member's own folder
 -- in the withdrawal-proofs bucket.
 -- ---------------------------------------------------------------------------
+drop function if exists public.submit_withdrawal_proof(uuid, text);
 create or replace function public.submit_withdrawal_proof(
   p_withdrawal_id uuid,
-  p_image_path text
+  p_image_path text,
+  p_caption text default null
 )
 returns jsonb
 language plpgsql
@@ -98,6 +105,10 @@ begin
   if coalesce(btrim(p_image_path), '') = ''
      or btrim(p_image_path) not like v_user_id::text || '/%' then
     raise exception 'Invalid proof image';
+  end if;
+
+  if char_length(btrim(coalesce(p_caption, ''))) > 200 then
+    raise exception 'Caption must be 200 characters or less';
   end if;
 
   if not exists (
@@ -136,6 +147,7 @@ begin
     -- Rejected: the member may upload a corrected image.
     update public.withdrawal_proofs
     set image_path = btrim(p_image_path),
+        caption = nullif(btrim(coalesce(p_caption, '')), ''),
         status = 'pending',
         spin_granted = false,
         submitted_at = now(),
@@ -146,9 +158,10 @@ begin
     returning * into v_row;
   else
     insert into public.withdrawal_proofs (
-      withdrawal_id, user_id, image_path, status
+      withdrawal_id, user_id, image_path, caption, status
     ) values (
-      p_withdrawal_id, v_user_id, btrim(p_image_path), 'pending'
+      p_withdrawal_id, v_user_id, btrim(p_image_path),
+      nullif(btrim(coalesce(p_caption, '')), ''), 'pending'
     )
     returning * into v_row;
   end if;
@@ -277,11 +290,11 @@ as $wheel$
   );
 $wheel$;
 
-revoke all on function public.submit_withdrawal_proof(uuid, text) from public;
+revoke all on function public.submit_withdrawal_proof(uuid, text, text) from public;
 revoke all on function public.review_withdrawal_proof(uuid, boolean) from public;
 revoke all on function public.lucky_wheel_spins_available() from public;
 
-grant execute on function public.submit_withdrawal_proof(uuid, text)
+grant execute on function public.submit_withdrawal_proof(uuid, text, text)
   to authenticated;
 grant execute on function public.review_withdrawal_proof(uuid, boolean)
   to authenticated;
@@ -328,6 +341,7 @@ as $proof$
         'amount', abs(coalesce(l.amount, 0)),
         'date', l.created_at,
         'approved_at', wp.reviewed_at,
+        'caption', wp.caption,
         'image_path', wp.image_path
       )
       order by coalesce(wp.reviewed_at, wp.submitted_at) desc
@@ -551,6 +565,7 @@ as $proof$
         'amount', abs(coalesce(l.amount, 0)),
         'date', l.created_at,
         'approved_at', wp.reviewed_at,
+        'caption', wp.caption,
         'image_path', wp.image_path,
         'comment_count', (
           select count(*)
@@ -587,5 +602,15 @@ grant execute on function public.delete_withdrawal_proof_comment(uuid)
   to authenticated;
 grant execute on function public.get_approved_withdrawal_proofs_page(integer, integer)
   to authenticated;
+
+-- View-only for customers: the comment RPCs above stay in the database for
+-- history but are no longer callable - the only words on a proof are the
+-- uploader's optional caption.
+revoke all on function public.add_withdrawal_proof_comment(uuid, text) from public;
+revoke all on function public.get_withdrawal_proof_comments(uuid) from public;
+revoke all on function public.delete_withdrawal_proof_comment(uuid) from public;
+revoke execute on function public.add_withdrawal_proof_comment(uuid, text) from authenticated;
+revoke execute on function public.get_withdrawal_proof_comments(uuid) from authenticated;
+revoke execute on function public.delete_withdrawal_proof_comment(uuid) from authenticated;
 
 notify pgrst, 'reload schema';
