@@ -21,6 +21,7 @@ import { Route as NewsRouteImport } from './routes/news'
 import { Route as NotificationsRouteImport } from './routes/notifications'
 import { Route as OffersRouteImport } from './routes/offers'
 import { Route as ProfileRouteImport } from './routes/profile'
+import { Route as ProofsRouteImport } from './routes/proofs'
 import { Route as RechargeRouteImport } from './routes/recharge'
 import { Route as RegisterRouteImport } from './routes/register'
 import { Route as ReviewsRouteImport } from './routes/reviews'
@@ -94,6 +95,11 @@ const OffersRoute = OffersRouteImport.update({
 const ProfileRoute = ProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProofsRoute = ProofsRouteImport.update({
+  id: '/proofs',
+  path: '/proofs',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RechargeRoute = RechargeRouteImport.update({
@@ -180,6 +186,7 @@ export interface FileRoutesByFullPath {
   '/notifications': typeof NotificationsRoute
   '/offers': typeof OffersRoute
   '/profile': typeof ProfileRoute
+  '/proofs': typeof ProofsRoute
   '/recharge': typeof RechargeRoute
   '/register': typeof RegisterRoute
   '/reviews': typeof ReviewsRoute
@@ -208,6 +215,7 @@ export interface FileRoutesByTo {
   '/notifications': typeof NotificationsRoute
   '/offers': typeof OffersRoute
   '/profile': typeof ProfileRoute
+  '/proofs': typeof ProofsRoute
   '/recharge': typeof RechargeRoute
   '/register': typeof RegisterRoute
   '/reviews': typeof ReviewsRoute
@@ -237,6 +245,7 @@ export interface FileRoutesById {
   '/notifications': typeof NotificationsRoute
   '/offers': typeof OffersRoute
   '/profile': typeof ProfileRoute
+  '/proofs': typeof ProofsRoute
   '/recharge': typeof RechargeRoute
   '/register': typeof RegisterRoute
   '/reviews': typeof ReviewsRoute
@@ -267,6 +276,7 @@ export interface FileRouteTypes {
     | '/notifications'
     | '/offers'
     | '/profile'
+    | '/proofs'
     | '/recharge'
     | '/register'
     | '/reviews'
@@ -295,6 +305,7 @@ export interface FileRouteTypes {
     | '/notifications'
     | '/offers'
     | '/profile'
+    | '/proofs'
     | '/recharge'
     | '/register'
     | '/reviews'
@@ -323,6 +334,7 @@ export interface FileRouteTypes {
     | '/notifications'
     | '/offers'
     | '/profile'
+    | '/proofs'
     | '/recharge'
     | '/register'
     | '/reviews'
@@ -352,6 +364,7 @@ export interface RootRouteChildren {
   NotificationsRoute: typeof NotificationsRoute
   OffersRoute: typeof OffersRoute
   ProfileRoute: typeof ProfileRoute
+  ProofsRoute: typeof ProofsRoute
   RechargeRoute: typeof RechargeRoute
   RegisterRoute: typeof RegisterRoute
   ReviewsRoute: typeof ReviewsRoute
@@ -452,6 +465,13 @@ declare module '@tanstack/react-router' {
       path: '/profile'
       fullPath: '/profile'
       preLoaderRoute: typeof ProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/proofs': {
+      id: '/proofs'
+      path: '/proofs'
+      fullPath: '/proofs'
+      preLoaderRoute: typeof ProofsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/recharge': {
@@ -568,6 +588,7 @@ const rootRouteChildren: RootRouteChildren = {
   NotificationsRoute: NotificationsRoute,
   OffersRoute: OffersRoute,
   ProfileRoute: ProfileRoute,
+  ProofsRoute: ProofsRoute,
   RechargeRoute: RechargeRoute,
   RegisterRoute: RegisterRoute,
   ReviewsRoute: ReviewsRoute,

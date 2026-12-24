@@ -157,7 +157,11 @@ function Page() {
                 </Link>
                 <p className="mt-2 text-center text-[11px] text-muted-foreground">
                   Your screenshot is now shown to other customers under{" "}
-                  <Link to="/" className="font-bold text-accent">
+                  <Link
+                    to="/proofs"
+                    search={{ proof: undefined }}
+                    className="font-bold text-accent"
+                  >
                     Payment proofs
                   </Link>{" "}
                   on Home.

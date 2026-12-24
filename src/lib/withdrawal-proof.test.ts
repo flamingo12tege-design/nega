@@ -86,6 +86,49 @@ describe("withdrawal proof screenshots", () => {
     expect(page).toMatch(/shown to other CAS customers as payment proof/);
   });
 
+  it("animates as a carousel and opens the full proofs gallery on tap", () => {
+    const carousel = readFileSync(
+      "src/components/cas/PaymentProofs.tsx",
+      "utf8",
+    );
+    expect(carousel).toMatch(/snap-x snap-mandatory/);
+    expect(carousel).toMatch(/scrollToIndex/);
+    expect(carousel).toMatch(/navigate\(\{ to: "\/proofs"/);
+
+    const page = readFileSync("src/routes/proofs.tsx", "utf8");
+    expect(page).toMatch(/createFileRoute\("\/proofs"\)/);
+    expect(page).toMatch(/get_approved_withdrawal_proofs_page/);
+    expect(page).toMatch(/IntersectionObserver/);
+    expect(page).toMatch(/scrollIntoView/);
+  });
+
+  it("lets customers comment on approved proofs as text", () => {
+    const s = sql();
+    expect(s).toMatch(
+      /create table if not exists public\.withdrawal_proof_comments/,
+    );
+    expect(s).toMatch(/char_length\(btrim\(body\)\) between 1 and 500/);
+    expect(s).toMatch(
+      /create or replace function public\.add_withdrawal_proof_comment/,
+    );
+    expect(s).toMatch(/Comments are only open on approved payment proofs/);
+    expect(s).toMatch(
+      /create or replace function public\.get_withdrawal_proof_comments/,
+    );
+    expect(s).toMatch(
+      /create or replace function public\.delete_withdrawal_proof_comment/,
+    );
+    expect(s).toMatch(
+      /grant execute on function public\.add_withdrawal_proof_comment\(uuid, text\)\s*to authenticated/,
+    );
+
+    const page = readFileSync("src/routes/proofs.tsx", "utf8");
+    expect(page).toMatch(/add_withdrawal_proof_comment/);
+    expect(page).toMatch(/get_withdrawal_proof_comments/);
+    expect(page).toMatch(/delete_withdrawal_proof_comment/);
+    expect(page).toMatch(/Write a comment/);
+  });
+
   it("wires the member page, wallet card and admin review", () => {
     const page = readFileSync("src/routes/withdrawal-proof.tsx", "utf8");
     expect(page).toMatch(/createFileRoute\("\/withdrawal-proof"\)/);

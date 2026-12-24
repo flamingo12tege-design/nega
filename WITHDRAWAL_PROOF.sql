@@ -349,4 +349,243 @@ revoke all on function public.get_approved_withdrawal_proofs() from public;
 grant execute on function public.get_approved_withdrawal_proofs()
   to authenticated;
 
+-- ---------------------------------------------------------------------------
+-- Comments on approved proofs (text only, signed-in customers).
+-- ---------------------------------------------------------------------------
+create table if not exists public.withdrawal_proof_comments (
+  id uuid primary key default gen_random_uuid(),
+  proof_id uuid not null
+    references public.withdrawal_proofs (id) on delete cascade,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  body text not null check (char_length(btrim(body)) between 1 and 500),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists withdrawal_proof_comments_proof_idx
+  on public.withdrawal_proof_comments (proof_id, created_at asc);
+
+alter table public.withdrawal_proof_comments enable row level security;
+
+drop policy if exists "Anyone signed in reads comments on approved proofs"
+  on public.withdrawal_proof_comments;
+create policy "Anyone signed in reads comments on approved proofs"
+  on public.withdrawal_proof_comments
+  for select
+  to authenticated
+  using (
+    user_id = auth.uid()
+    or public.is_admin()
+    or exists (
+      select 1
+      from public.withdrawal_proofs wp
+      where wp.id = proof_id
+        and wp.status = 'approved'
+    )
+  );
+
+drop policy if exists "Members comment on approved proofs"
+  on public.withdrawal_proof_comments;
+create policy "Members comment on approved proofs"
+  on public.withdrawal_proof_comments
+  for insert
+  to authenticated
+  with check (
+    user_id = auth.uid()
+    and exists (
+      select 1
+      from public.withdrawal_proofs wp
+      where wp.id = proof_id
+        and wp.status = 'approved'
+    )
+  );
+
+drop policy if exists "Members delete own proof comments"
+  on public.withdrawal_proof_comments;
+create policy "Members delete own proof comments"
+  on public.withdrawal_proof_comments
+  for delete
+  to authenticated
+  using (user_id = auth.uid() or public.is_admin());
+
+-- Add a comment. Only approved proofs can be commented on.
+create or replace function public.add_withdrawal_proof_comment(
+  p_proof_id uuid,
+  p_body text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $proof$
+declare
+  v_body text := btrim(coalesce(p_body, ''));
+  v_member text;
+  v_row public.withdrawal_proof_comments%rowtype;
+begin
+  if auth.uid() is null then
+    raise exception 'Authentication required';
+  end if;
+
+  if char_length(v_body) < 1 or char_length(v_body) > 500 then
+    raise exception 'Comment must be between 1 and 500 characters';
+  end if;
+
+  if not exists (
+    select 1
+    from public.withdrawal_proofs wp
+    where wp.id = p_proof_id
+      and wp.status = 'approved'
+  ) then
+    raise exception 'Comments are only open on approved payment proofs';
+  end if;
+
+  select p.member_id into v_member
+  from public.profiles p
+  where p.id = auth.uid();
+
+  insert into public.withdrawal_proof_comments (proof_id, user_id, body)
+  values (p_proof_id, auth.uid(), v_body)
+  returning * into v_row;
+
+  return jsonb_build_object(
+    'id', v_row.id,
+    'member_id', case
+      when coalesce(v_member, '') = '' then 'CAS member'
+      else 'CAS-' || right(v_member, 4)
+    end,
+    'body', v_row.body,
+    'created_at', v_row.created_at,
+    'is_own', true
+  );
+end;
+$proof$;
+
+-- List comments for one proof (member masked like the winners list).
+create or replace function public.get_withdrawal_proof_comments(
+  p_proof_id uuid
+)
+returns jsonb
+language sql
+security definer
+stable
+set search_path = public
+as $proof$
+  select coalesce(
+    jsonb_agg(
+      jsonb_build_object(
+        'id', c.id,
+        'member_id', case
+          when coalesce(p.member_id, '') = '' then 'CAS member'
+          else 'CAS-' || right(p.member_id, 4)
+        end,
+        'body', c.body,
+        'created_at', c.created_at,
+        'is_own', c.user_id = auth.uid()
+      )
+      order by c.created_at asc
+    ),
+    '[]'::jsonb
+  )
+  from (
+    select *
+    from public.withdrawal_proof_comments
+    where proof_id = p_proof_id
+    order by created_at asc
+    limit 100
+  ) c
+  join public.withdrawal_proofs wp
+    on wp.id = c.proof_id
+    and (
+      wp.status = 'approved'
+      or wp.user_id = auth.uid()
+      or public.is_admin()
+    )
+  left join public.profiles p on p.id = c.user_id;
+$proof$;
+
+-- Delete your own comment.
+create or replace function public.delete_withdrawal_proof_comment(
+  p_comment_id uuid
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $proof$
+begin
+  if auth.uid() is null then
+    raise exception 'Authentication required';
+  end if;
+
+  delete from public.withdrawal_proof_comments
+  where id = p_comment_id
+    and (user_id = auth.uid() or public.is_admin());
+
+  if not found then
+    raise exception 'Comment not found';
+  end if;
+
+  return true;
+end;
+$proof$;
+
+-- Paginated gallery for /proofs (scroll down to load more).
+create or replace function public.get_approved_withdrawal_proofs_page(
+  p_limit integer default 12,
+  p_offset integer default 0
+)
+returns jsonb
+language sql
+security definer
+stable
+set search_path = public
+as $proof$
+  select coalesce(
+    jsonb_agg(
+      jsonb_build_object(
+        'id', wp.id,
+        'member_id', case
+          when coalesce(p.member_id, '') = '' then 'CAS member'
+          else 'CAS-' || right(p.member_id, 4)
+        end,
+        'amount', abs(coalesce(l.amount, 0)),
+        'date', l.created_at,
+        'approved_at', wp.reviewed_at,
+        'image_path', wp.image_path,
+        'comment_count', (
+          select count(*)
+          from public.withdrawal_proof_comments c
+          where c.proof_id = wp.id
+        )
+      )
+      order by coalesce(wp.reviewed_at, wp.submitted_at) desc
+    ),
+    '[]'::jsonb
+  )
+  from (
+    select *
+    from public.withdrawal_proofs
+    where status = 'approved'
+    order by coalesce(reviewed_at, submitted_at) desc
+    limit greatest(1, least(coalesce(p_limit, 12), 50))
+    offset greatest(0, coalesce(p_offset, 0))
+  ) wp
+  join public.wallet_ledger l on l.id = wp.withdrawal_id
+  left join public.profiles p on p.id = wp.user_id;
+$proof$;
+
+revoke all on function public.add_withdrawal_proof_comment(uuid, text) from public;
+revoke all on function public.get_withdrawal_proof_comments(uuid) from public;
+revoke all on function public.delete_withdrawal_proof_comment(uuid) from public;
+revoke all on function public.get_approved_withdrawal_proofs_page(integer, integer) from public;
+
+grant execute on function public.add_withdrawal_proof_comment(uuid, text)
+  to authenticated;
+grant execute on function public.get_withdrawal_proof_comments(uuid)
+  to authenticated;
+grant execute on function public.delete_withdrawal_proof_comment(uuid)
+  to authenticated;
+grant execute on function public.get_approved_withdrawal_proofs_page(integer, integer)
+  to authenticated;
+
 notify pgrst, 'reload schema';
