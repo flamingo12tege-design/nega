@@ -289,29 +289,12 @@ begin
     raise exception 'No spins available. Activate your package or invite a friend who activates theirs to earn one.';
   end if;
 
-  -- Explicit cumulative thresholds, no array indexing:
-  -- regular  Try again <36, ETB 5 <70, 100 <82, 200 <90, 500 <95, 1,000 <98
-  -- VIP      Try again <28, ETB 5 <56, 100 <71, 200 <82, 500 <90, 1,000 <96
+  -- Fixed odds for everyone: Try again 50%, ETB 5 50%.
+  -- ETB 100 / 200 / 500 / 1,000 / 2,000 slices are 0% (never drawn).
   v_draw := random() * 100;
   v_label := case
-    when v_vip_tier >= v_boost_tier then case
-      when v_draw < 28 then 'Try again'
-      when v_draw < 56 then 'ETB 5'
-      when v_draw < 71 then 'ETB 100'
-      when v_draw < 82 then 'ETB 200'
-      when v_draw < 90 then 'ETB 500'
-      when v_draw < 96 then 'ETB 1,000'
-      else 'ETB 2,000'
-    end
-    else case
-      when v_draw < 36 then 'Try again'
-      when v_draw < 70 then 'ETB 5'
-      when v_draw < 82 then 'ETB 100'
-      when v_draw < 90 then 'ETB 200'
-      when v_draw < 95 then 'ETB 500'
-      when v_draw < 98 then 'ETB 1,000'
-      else 'ETB 2,000'
-    end
+    when v_draw < 50 then 'Try again'
+    else 'ETB 5'
   end;
 
   v_amount := case v_label
