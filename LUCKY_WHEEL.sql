@@ -276,8 +276,8 @@ declare
   v_labels constant text[] := array[
     'Try again', 'ETB 5', 'ETB 100', 'ETB 200', 'ETB 500', 'ETB 1,000', 'ETB 2,000'
   ];
-  v_regular_weights constant integer[] := array[42, 36, 12, 5, 3, 1, 1];
-  v_vip_weights constant integer[] := array[30, 28, 18, 12, 7, 3, 2];
+  v_regular_weights constant integer[] := array[36, 34, 12, 8, 5, 3, 2];
+  v_vip_weights constant integer[] := array[28, 28, 15, 11, 8, 6, 4];
   v_weights integer[];
   v_draw numeric;
   v_cumulative numeric;

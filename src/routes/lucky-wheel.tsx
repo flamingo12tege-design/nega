@@ -175,7 +175,8 @@ function Page() {
       setRotation(target);
       animation.cancel();
       setSpinning(false);
-      setResult(segments[index]?.label ?? prize);
+      // Show the prize the server actually awarded, not the slice label.
+      setResult(prize);
       void loadWinners();
     };
   };

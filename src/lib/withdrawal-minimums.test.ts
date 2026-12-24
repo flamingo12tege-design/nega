@@ -90,6 +90,13 @@ describe("lucky wheel wallet credit", () => {
       /v_labels constant text\[\] := array\[\s*'Try again', 'ETB 5', 'ETB 100', 'ETB 200', 'ETB 500', 'ETB 1,000', 'ETB 2,000'/,
     );
     expect(sql).toMatch(/v_amount := least\(greatest\(v_amount, 0\), 2000\)/);
+    // Rebalanced so 100+ lands regularly: >=100 is 30% regular / 44% VIP.
+    expect(sql).toMatch(
+      /v_regular_weights constant integer\[\] := array\[36, 34, 12, 8, 5, 3, 2\]/,
+    );
+    expect(sql).toMatch(
+      /v_vip_weights constant integer\[\] := array\[28, 28, 15, 11, 8, 6, 4\]/,
+    );
     expect(sql).toMatch(/when 'ETB 1,000' then 1000/);
     expect(sql).toMatch(/when 'ETB 2,000' then 2000\s*else 0/);
 
@@ -98,6 +105,8 @@ describe("lucky wheel wallet credit", () => {
     expect(page).toMatch(/label: "ETB 1,000"/);
     expect(page).toMatch(/label: "ETB 2,000"/);
     expect(page).toMatch(/Spin to win up to \{etb\(2000\)\}/);
+    // The popup shows the server-awarded prize verbatim.
+    expect(page).toMatch(/setResult\(prize\)/);
   });
 
   it("backfills older positive spins once without double-crediting", () => {
