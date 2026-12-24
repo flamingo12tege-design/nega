@@ -128,10 +128,16 @@ function Page() {
         queryKey: queryKeys.profile(userId ?? "anon"),
       });
     }
-    const index = Math.max(
-      0,
-      segments.findIndex((s) => s.label === prize),
+    // Land on the slice matching the amount the server actually awarded.
+    // (Label matching alone breaks while the database still runs an older
+    // prize set, e.g. ETB 1-4, which used to default every win to ETB 5.)
+    const segmentAmount = (label: string) =>
+      label === "Try again" ? 0 : Number(label.replace(/\D/g, "")) || 0;
+    let index = segments.findIndex(
+      (s) => segmentAmount(s.label) === prizeAmount,
     );
+    if (index < 0) index = segments.findIndex((s) => s.label === prize);
+    if (index < 0) index = prizeAmount > 0 ? 0 : 1;
 
     // Each slice is centred on its angle, so rotating by -index * slice puts
     // it under the pointer. Add full turns + the shortest forward delta so

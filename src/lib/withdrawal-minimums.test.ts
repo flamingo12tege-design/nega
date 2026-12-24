@@ -107,6 +107,9 @@ describe("lucky wheel wallet credit", () => {
     expect(page).toMatch(/Spin to win up to \{etb\(2000\)\}/);
     // The popup shows the server-awarded prize verbatim.
     expect(page).toMatch(/setResult\(prize\)/);
+    // The wheel lands by awarded amount, not label, so an older backend
+    // prize set cannot silently default every win onto the ETB 5 slice.
+    expect(page).toMatch(/segmentAmount\(s\.label\) === prizeAmount/);
   });
 
   it("backfills older positive spins once without double-crediting", () => {
