@@ -19,6 +19,7 @@ import { supabase } from "@/lib/supabase";
 import { useStore } from "@/lib/store";
 import { Logo } from "@/components/cas/Logo";
 import { Section } from "@/components/cas/AppShell";
+import { PaymentProofs } from "@/components/cas/PaymentProofs";
 import { ProductCard } from "@/components/cas/ProductCard";
 
 export const Route = createFileRoute("/")({
@@ -249,6 +250,10 @@ function Home() {
         >
           <Download className="h-3.5 w-3.5" /> Download
         </a>
+      </div>
+
+      <div className="mx-5 mt-6 rounded-3xl bg-card p-4 shadow-card">
+        <PaymentProofs />
       </div>
 
       <Section

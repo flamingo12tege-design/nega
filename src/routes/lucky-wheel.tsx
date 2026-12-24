@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { RotateCw, Crown } from "lucide-react";
 import luckyWheelIcon from "@/assets/lucky-wheel.webp";
 import { PageHeader } from "@/components/cas/AppShell";
+import { PaymentProofs } from "@/components/cas/PaymentProofs";
 import { RedeemSuccessModal } from "@/components/cas/RedeemSuccessModal";
 import {
   queryKeys,
@@ -382,6 +383,11 @@ function Page() {
               ))}
             </div>
           )}
+        </section>
+
+        {/* Payment proofs: admin-approved withdrawal screenshots */}
+        <section className="rounded-3xl bg-card p-5 shadow-card">
+          <PaymentProofs />
         </section>
       </div>
 

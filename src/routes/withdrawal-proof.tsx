@@ -267,7 +267,9 @@ function Page() {
                 </p>
                 <p className="mt-1 text-xs leading-5 text-muted-foreground">
                   Submitted {fmtDate(selectedProof.submitted_at)}. Your +1 lucky
-                  spin is added as soon as an admin approves this proof.
+                  spin is added as soon as an admin approves this proof, and the
+                  screenshot is then shown to other CAS customers as payment
+                  proof.
                 </p>
               </div>
             )}
@@ -359,9 +361,10 @@ function Page() {
                     : "Submit proof · earn 1 spin after approval"}
                 </button>
                 <p className="mt-2 text-center text-[11px] leading-4 text-muted-foreground">
-                  Reviewed by CAS before the spin is added. Submitting never
-                  affects your withdrawal, and your account number is never
-                  shown publicly.
+                  Reviewed by CAS before the spin is added. After approval the
+                  screenshot is shown to other CAS customers as payment proof,
+                  so crop out anything you do not want shared. Submitting never
+                  affects your withdrawal.
                 </p>
               </div>
             )}

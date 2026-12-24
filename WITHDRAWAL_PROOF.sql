@@ -288,4 +288,65 @@ grant execute on function public.review_withdrawal_proof(uuid, boolean)
 grant execute on function public.lucky_wheel_spins_available()
   to authenticated;
 
+-- ---------------------------------------------------------------------------
+-- Public gallery: every signed-in customer can see APPROVED proofs.
+-- Pending/rejected screenshots stay private (own folder + admins only);
+-- an approved image becomes viewable by all authenticated members.
+-- ---------------------------------------------------------------------------
+drop policy if exists "Approved proofs are viewable by members"
+  on storage.objects;
+create policy "Approved proofs are viewable by members"
+  on storage.objects for select to authenticated
+  using (
+    bucket_id = 'withdrawal-proofs'
+    and exists (
+      select 1
+      from public.withdrawal_proofs wp
+      where wp.image_path = name
+        and wp.status = 'approved'
+    )
+  );
+
+-- Recent approved proofs for the gallery, with the member masked the same
+-- way as lucky-wheel winners (CAS-1234). The client turns image_path into a
+-- signed URL through the policy above.
+create or replace function public.get_approved_withdrawal_proofs()
+returns jsonb
+language sql
+security definer
+stable
+set search_path = public
+as $proof$
+  select coalesce(
+    jsonb_agg(
+      jsonb_build_object(
+        'id', wp.id,
+        'member_id', case
+          when coalesce(p.member_id, '') = '' then 'CAS member'
+          else 'CAS-' || right(p.member_id, 4)
+        end,
+        'amount', abs(coalesce(l.amount, 0)),
+        'date', l.created_at,
+        'approved_at', wp.reviewed_at,
+        'image_path', wp.image_path
+      )
+      order by coalesce(wp.reviewed_at, wp.submitted_at) desc
+    ),
+    '[]'::jsonb
+  )
+  from (
+    select *
+    from public.withdrawal_proofs
+    where status = 'approved'
+    order by coalesce(reviewed_at, submitted_at) desc
+    limit 30
+  ) wp
+  join public.wallet_ledger l on l.id = wp.withdrawal_id
+  left join public.profiles p on p.id = wp.user_id;
+$proof$;
+
+revoke all on function public.get_approved_withdrawal_proofs() from public;
+grant execute on function public.get_approved_withdrawal_proofs()
+  to authenticated;
+
 notify pgrst, 'reload schema';

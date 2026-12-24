@@ -147,13 +147,22 @@ function Page() {
                     : "Upload your payment screenshot to earn 1 lucky wheel spin after admin approval."}
             </p>
             {latestProof?.status === "approved" ? (
-              <Link
-                to="/lucky-wheel"
-                className="press mt-3 flex items-center justify-center gap-2 rounded-2xl bg-accent px-4 py-3 text-sm font-extrabold text-accent-foreground transition hover:bg-accent/90"
-              >
-                <RotateCw className="h-4 w-4" />
-                Spin the Lucky Wheel
-              </Link>
+              <>
+                <Link
+                  to="/lucky-wheel"
+                  className="press mt-3 flex items-center justify-center gap-2 rounded-2xl bg-accent px-4 py-3 text-sm font-extrabold text-accent-foreground transition hover:bg-accent/90"
+                >
+                  <RotateCw className="h-4 w-4" />
+                  Spin the Lucky Wheel
+                </Link>
+                <p className="mt-2 text-center text-[11px] text-muted-foreground">
+                  Your screenshot is now shown to other customers under{" "}
+                  <Link to="/" className="font-bold text-accent">
+                    Payment proofs
+                  </Link>{" "}
+                  on Home.
+                </p>
+              </>
             ) : latestProof?.status === "pending" ? (
               <p className="mt-3 flex items-center gap-2 rounded-xl bg-muted px-3 py-2.5 text-xs font-semibold text-muted-foreground">
                 <Clock3 className="h-4 w-4 shrink-0 text-warning" />

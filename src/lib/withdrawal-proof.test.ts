@@ -57,6 +57,35 @@ describe("withdrawal proof screenshots", () => {
     expect(s).toMatch(/Only an approved withdrawal can have a proof/);
   });
 
+  it("shows only approved proofs to every customer after admin approval", () => {
+    const s = sql();
+    expect(s).toMatch(
+      /create or replace function public\.get_approved_withdrawal_proofs/,
+    );
+    expect(s).toMatch(/where status = 'approved'/);
+    expect(s).toMatch(/'CAS-' \|\| right\(p\.member_id, 4\)/);
+    expect(s).toMatch(/Approved proofs are viewable by members/);
+    expect(s).toMatch(/wp\.status = 'approved'/);
+    expect(s).toMatch(
+      /grant execute on function public\.get_approved_withdrawal_proofs\(\)\s*to authenticated/,
+    );
+
+    const gallery = readFileSync(
+      "src/components/cas/PaymentProofs.tsx",
+      "utf8",
+    );
+    expect(gallery).toMatch(/get_approved_withdrawal_proofs/);
+    expect(gallery).toMatch(/createSignedUrl\(imagePath, 3600\)/);
+
+    const home = readFileSync("src/routes/index.tsx", "utf8");
+    expect(home).toMatch(/<PaymentProofs \/>/);
+    const wheel = readFileSync("src/routes/lucky-wheel.tsx", "utf8");
+    expect(wheel).toMatch(/<PaymentProofs \/>/);
+
+    const page = readFileSync("src/routes/withdrawal-proof.tsx", "utf8");
+    expect(page).toMatch(/shown to other CAS customers as payment proof/);
+  });
+
   it("wires the member page, wallet card and admin review", () => {
     const page = readFileSync("src/routes/withdrawal-proof.tsx", "utf8");
     expect(page).toMatch(/createFileRoute\("\/withdrawal-proof"\)/);
