@@ -77,8 +77,7 @@ describe("withdrawal proof screenshots", () => {
     expect(gallery).toMatch(/get_approved_withdrawal_proofs/);
     expect(gallery).toMatch(/createSignedUrl\(imagePath, 3600\)/);
 
-    const home = readFileSync("src/routes/index.tsx", "utf8");
-    expect(home).toMatch(/<PaymentProofs \/>/);
+    // Hidden from Home for now; still on the Lucky Wheel page.
     const wheel = readFileSync("src/routes/lucky-wheel.tsx", "utf8");
     expect(wheel).toMatch(/<PaymentProofs \/>/);
 

@@ -19,7 +19,6 @@ import { supabase } from "@/lib/supabase";
 import { useStore } from "@/lib/store";
 import { Logo } from "@/components/cas/Logo";
 import { Section } from "@/components/cas/AppShell";
-import { PaymentProofs } from "@/components/cas/PaymentProofs";
 import { ProductCard } from "@/components/cas/ProductCard";
 
 export const Route = createFileRoute("/")({
@@ -252,10 +251,8 @@ function Home() {
         </a>
       </div>
 
-      <div className="mx-5 mt-6 rounded-3xl bg-card p-4 shadow-card">
-        <PaymentProofs />
-      </div>
-
+      {/* Payment proofs carousel is hidden from Home for now; it still runs
+          on the Lucky Wheel page and the full /proofs gallery. */}
       <Section
         title="Featured Appliances"
         action={
